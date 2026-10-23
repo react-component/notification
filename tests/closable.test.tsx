@@ -60,8 +60,7 @@ describe('closable attributes', () => {
     expect(button).toHaveAttribute('aria-label', 'Dismiss notification');
     expect(button).toHaveAttribute('role', 'button');
     expect(button).toHaveTextContent('Dismiss');
-    // Notification currently keeps the close button enabled for disabled configs.
-    expect(button).not.toBeDisabled();
+    expect(button).toBeDisabled();
     expect(button).not.toHaveAttribute('title');
     expect(button).not.toHaveAttribute('closeIcon');
     expect(closableOnClose).not.toHaveBeenCalled();
@@ -72,13 +71,11 @@ describe('closable attributes', () => {
     act(() => {
       vi.runAllTimers();
     });
-    expect(closableOnClose).toHaveBeenCalledTimes(1);
-    expect(closableOnClose).toHaveBeenCalledWith();
-    expect(onClose).toHaveBeenCalledTimes(1);
-    expect(onClose).toHaveBeenCalledWith();
-    expect(onAllRemoved).toHaveBeenCalledTimes(1);
+    expect(closableOnClose).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(onAllRemoved).not.toHaveBeenCalled();
     expect(onClick).not.toHaveBeenCalled();
-    expect(document.querySelector('.rc-notification-notice')).toBeNull();
+    expect(document.querySelector('.rc-notification-notice')).not.toBeNull();
   });
 
   it('replaces default closable attributes with the notice config', () => {
