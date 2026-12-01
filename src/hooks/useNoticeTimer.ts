@@ -48,12 +48,13 @@ export default function useNoticeTimer(
   // Reset when durationMs changed.
   React.useEffect(() => {
     passTimeRef.current = 0;
+    lastRafTimeRef.current = null;
     setWalking(durationMs > 0);
   }, [durationMs]);
 
   // Trigger update when walking changed.
   React.useEffect(() => {
-    if (!walking) {
+    if (!walking || durationMs <= 0) {
       return;
     }
 
