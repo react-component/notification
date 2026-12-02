@@ -35,6 +35,7 @@ export default function useNoticeTimer(
 
   const onPause = React.useCallback(() => {
     syncPassTime();
+    lastRafTimeRef.current = null;
     setWalking(false);
   }, []);
 
@@ -63,7 +64,7 @@ export default function useNoticeTimer(
 
   // Trigger update when walking changed.
   React.useEffect(() => {
-    if (!walking) {
+    if (!walking || durationMs <= 0) {
       return;
     }
 

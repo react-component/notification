@@ -303,6 +303,38 @@ describe('Notification.Basic', () => {
     expect(document.querySelectorAll('.updatable')).toHaveLength(0);
   });
 
+  it('keeps notification open when updated from positive duration to 0', () => {
+    const onClose = vi.fn();
+    const { instance } = renderDemo();
+
+    act(() => {
+      instance.open({
+        key: 'keep-open',
+        description: <p className="keep-open">initial</p>,
+        duration: 1,
+        onClose,
+      });
+    });
+
+    expect(document.querySelector('.keep-open')).toHaveTextContent('initial');
+
+    act(() => {
+      instance.open({
+        key: 'keep-open',
+        description: <p className="keep-open">persistent</p>,
+        duration: 0,
+        onClose,
+      });
+    });
+
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+
+    expect(onClose).not.toHaveBeenCalled();
+    expect(document.querySelector('.keep-open')).toHaveTextContent('persistent');
+  });
+
   it('freeze notification layer when mouse over', () => {
     const { instance } = renderDemo();
 
