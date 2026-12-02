@@ -13,7 +13,7 @@ describe('useNoticeTimer', () => {
   it('preserves the remaining duration when paused repeatedly', () => {
     const onClose = vi.fn();
     const onUpdate = vi.fn();
-    const { result, unmount } = renderHook(() => useNoticeTimer(1, onClose, onUpdate));
+    const { result, unmount } = renderHook(() => useNoticeTimer(1, undefined, onClose, onUpdate));
 
     act(() => vi.advanceTimersByTime(200));
     act(() => result.current[1]());
@@ -47,7 +47,7 @@ describe('useNoticeTimer', () => {
       const onClose = vi.fn();
       const onUpdate = vi.fn();
       const { rerender, unmount } = renderHook(
-        ({ duration }) => useNoticeTimer(duration, onClose, onUpdate),
+        ({ duration }) => useNoticeTimer(duration, undefined, onClose, onUpdate),
         {
           initialProps: { duration: 1 as number | false | null },
         },
@@ -69,7 +69,7 @@ describe('useNoticeTimer', () => {
     const onClose = vi.fn();
     const onUpdate = vi.fn();
     const { rerender, unmount } = renderHook(
-      ({ duration }) => useNoticeTimer(duration, onClose, onUpdate),
+      ({ duration }) => useNoticeTimer(duration, undefined, onClose, onUpdate),
       {
         initialProps: { duration: 1 as number | false | null },
       },
