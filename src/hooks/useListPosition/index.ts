@@ -2,6 +2,10 @@ import * as React from 'react';
 import type { StackConfig } from '../useStack';
 import useSizes from './useSizes';
 
+export function getNoticeKey(key: React.Key): string {
+  return `${typeof key}-${key}`;
+}
+
 /**
  * Calculates each notification's position and the full list height.
  */
@@ -25,7 +29,7 @@ export default function useListPosition(
       .reverse()
       .forEach((config, index) => {
         // Walk from newest to oldest so each notice can be positioned after the ones below it.
-        const key = String(config.key);
+        const key = getNoticeKey(config.key);
         const height = sizeMap[key]?.height ?? 0;
         const y = stack && index > 0 ? offsetY + (stack.offset ?? 0) - height : offsetY;
 

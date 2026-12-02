@@ -190,4 +190,56 @@ describe('Notification.Hooks', () => {
     expect(document.querySelector('.rc-notification')).toHaveClass('banana');
     expect(document.querySelector('.custom-notice')).toHaveClass('apple');
   });
+
+  it('distinguishes numeric and string keys with the same string representation', () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const offsetHeightSpy = vi
+      .spyOn(HTMLElement.prototype, 'offsetHeight', 'get')
+      .mockReturnValue(50);
+
+    try {
+      const { instance, unmount } = renderDemo();
+
+      act(() => {
+        instance.open({
+          key: 1,
+          duration: 0,
+          description: 'Numeric 1',
+        });
+        instance.open({
+          key: '1',
+          duration: 0,
+          description: 'String 1',
+        });
+      });
+
+      const notices = Array.from(document.querySelectorAll<HTMLElement>('.rc-notification-notice'));
+      expect(notices).toHaveLength(2);
+      expect(notices.map((node) => node.textContent)).toEqual(['Numeric 1', 'String 1']);
+      expect(notices.map((node) => node.getAttribute('data-notification-index'))).toEqual([
+        '1',
+        '0',
+      ]);
+      expect(notices.map((node) => node.style.getPropertyValue('--notification-y'))).toEqual([
+        '50px',
+        '0px',
+      ]);
+      expect(errorSpy).not.toHaveBeenCalled();
+
+      act(() => {
+        instance.close(1);
+      });
+
+      const remaining = Array.from(
+        document.querySelectorAll<HTMLElement>('.rc-notification-notice'),
+      );
+      expect(remaining).toHaveLength(1);
+      expect(remaining[0].textContent).toBe('String 1');
+
+      unmount();
+    } finally {
+      offsetHeightSpy.mockRestore();
+      errorSpy.mockRestore();
+    }
+  });
 });
