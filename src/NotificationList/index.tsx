@@ -3,7 +3,7 @@ import type { CSSMotionProps } from '@rc-component/motion';
 import { useComposeRef } from '@rc-component/util';
 import { clsx } from 'clsx';
 import * as React from 'react';
-import useListPosition from '../hooks/useListPosition';
+import useListPosition, { getNoticeKey } from '../hooks/useListPosition';
 import useStack, { type StackConfig } from '../hooks/useStack';
 import Notification, {
   type ComponentsType,
@@ -80,8 +80,8 @@ function fillStyles(stylesList: (NotificationStyles | undefined)[]): Notificatio
 }
 
 function getIndex(keys: { key: React.Key }[], key: React.Key): number | undefined {
-  const strKey = String(key);
-  const index = keys.findIndex((item) => item.key === strKey);
+  const noticeKey = getNoticeKey(key);
+  const index = keys.findIndex((item) => item.key === noticeKey);
 
   if (index === -1) {
     return undefined;
@@ -128,13 +128,13 @@ const NotificationListItem: React.FC<NotificationListItemProps> = (props) => {
     ...restProps
   } = props;
   const { key, placement: itemPlacement, ...notificationConfig } = config;
-  const strKey = String(key);
+  const noticeKey = getNoticeKey(key);
 
   const setItemRef = React.useCallback(
     (node: HTMLDivElement | null) => {
-      setNodeSize(strKey, node);
+      setNodeSize(noticeKey, node);
     },
-    [setNodeSize, strKey],
+    [setNodeSize, noticeKey],
   );
   const ref = useComposeRef(nodeRef, setItemRef);
 
@@ -184,7 +184,7 @@ const NotificationList: React.FC<NotificationListProps> = (props) => {
     () =>
       configList.map((config) => ({
         config,
-        key: String(config.key),
+        key: getNoticeKey(config.key),
       })),
     [configList],
   );
@@ -278,14 +278,14 @@ const NotificationList: React.FC<NotificationListProps> = (props) => {
         >
           {({ config, className: motionClassName, style: motionStyle }, nodeRef) => {
             const { key } = config;
-            const strKey = String(key);
+            const noticeKey = getNoticeKey(key);
             const notificationIndex = getIndex(keys, key);
             const stackInThreshold =
               stackEnabled && notificationIndex !== undefined && notificationIndex < threshold;
 
             return (
               <NotificationListItem
-                key={key}
+                key={noticeKey}
                 config={config}
                 components={components}
                 contextClassNames={contextClassNames}
@@ -295,7 +295,7 @@ const NotificationList: React.FC<NotificationListProps> = (props) => {
                 style={motionStyle}
                 nodeRef={nodeRef}
                 prefixCls={prefixCls}
-                offset={notificationPosition.get(strKey)}
+                offset={notificationPosition.get(noticeKey)}
                 notificationIndex={notificationIndex}
                 stackInThreshold={stackInThreshold}
                 listHovering={listHovering}
