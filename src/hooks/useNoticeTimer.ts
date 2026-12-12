@@ -7,9 +7,9 @@ import { raf, useEvent } from '@rc-component/util';
  */
 export default function useNoticeTimer(
   duration: number | false | null,
-  times: number | undefined,
   onClose: VoidFunction,
   onUpdate: (ptg: number) => void,
+  times?: number,
 ) {
   const mergedDuration = typeof duration === 'number' ? duration : 0;
   const durationMs = Math.max(mergedDuration, 0) * 1000;
