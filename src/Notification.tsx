@@ -137,6 +137,10 @@ const Notification = React.forwardRef<HTMLDivElement, NotificationProps>((props,
   // ========================= Hover ==========================
   function onInternalMouseEnter(event: React.MouseEvent<HTMLDivElement>) {
     setHovering(true);
+    // Stop counting time before another frame can run ahead of the effect.
+    if (pauseOnHover) {
+      onPause();
+    }
     onMouseEnter?.(event);
   }
 

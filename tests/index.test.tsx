@@ -406,6 +406,24 @@ describe('Notification.Basic', () => {
     expect(document.querySelector('.test')).toBeFalsy();
   });
 
+  it('pauses before the next frame can close a notice during mouse enter', () => {
+    const onClose = vi.fn();
+    const { container } = render(
+      <Notification
+        prefixCls="rc-notification"
+        duration={1}
+        onClose={onClose}
+        onMouseEnter={() => vi.advanceTimersByTime(10)}
+      />,
+    );
+
+    act(() => {
+      vi.advanceTimersByTime(999);
+    });
+    fireEvent.mouseEnter(container.firstElementChild!);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it('resumes a hovered notice when pauseOnHover is disabled', () => {
     const { instance } = renderDemo();
     const notice = { key: 'upload', description: 'Uploading', duration: 1 };
