@@ -424,6 +424,30 @@ describe('Notification.Basic', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it.each([false, true])(
+    'handles batched mouse enter and leave with forced hovering set to %s',
+    (hovering) => {
+      const onClose = vi.fn();
+      const { container } = render(
+        <Notification
+          prefixCls="rc-notification"
+          duration={1}
+          hovering={hovering}
+          onClose={onClose}
+        />,
+      );
+      const notice = container.firstElementChild!;
+
+      act(() => {
+        fireEvent.mouseEnter(notice);
+        fireEvent.mouseLeave(notice);
+      });
+      act(() => step(1100));
+
+      expect(onClose).toHaveBeenCalledTimes(hovering ? 0 : 1);
+    },
+  );
+
   it('resumes a hovered notice when pauseOnHover is disabled', () => {
     const { instance } = renderDemo();
     const notice = { key: 'upload', description: 'Uploading', duration: 1 };

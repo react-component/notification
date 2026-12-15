@@ -146,6 +146,10 @@ const Notification = React.forwardRef<HTMLDivElement, NotificationProps>((props,
 
   function onInternalMouseLeave(event?: React.MouseEvent<HTMLDivElement>) {
     setHovering(false);
+    // A batched enter and leave can leave the effect's paused value unchanged.
+    if (pauseOnHover && !forcedHovering) {
+      onResume();
+    }
     onMouseLeave?.(event);
   }
 
