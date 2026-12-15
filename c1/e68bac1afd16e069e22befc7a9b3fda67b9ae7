@@ -1,0 +1,24 @@
+src/hooks/useNoticeTimer.ts
+  s_7071ce256f4791::t_1992f12c92cc56 47,49,53-54,57-58,85
+tests/useNoticeTimer.test.tsx
+  s_7071ce256f4791::t_1992f12c92cc56 13-35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "c1e68bac1afd16e069e22befc7a9b3fda67b9ae7",
+  "prompts": {},
+  "sessions": {
+    "s_7071ce256f4791": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27795-7796-75d2-9c8f-fdb9f2c3376b",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "二货机器人 <smith3816@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_1992f12c92cc56": 9
+  }
+}
