@@ -9,6 +9,7 @@ export default function useNoticeTimer(
   duration: number | false | null,
   onClose: VoidFunction,
   onUpdate: (ptg: number) => void,
+  times?: number,
 ) {
   const mergedDuration = typeof duration === 'number' ? duration : 0;
   const durationMs = Math.max(mergedDuration, 0) * 1000;
@@ -45,10 +46,14 @@ export default function useNoticeTimer(
     }
   }, [durationMs]);
 
-  // Reset when durationMs changed.
+  // Reset progress without resuming a paused notice on same-key updates.
   React.useEffect(() => {
     passTimeRef.current = 0;
     lastRafTimeRef.current = null;
+    onEventUpdate(0);
+  }, [durationMs, times]);
+
+  React.useEffect(() => {
     setWalking(durationMs > 0);
   }, [durationMs]);
 
@@ -77,7 +82,7 @@ export default function useNoticeTimer(
     return () => {
       raf.cancel(rafId!);
     };
-  }, [durationMs, walking]);
+  }, [durationMs, times, walking]);
 
   return [onResume, onPause] as const;
 }
