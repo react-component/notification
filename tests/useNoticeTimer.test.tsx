@@ -10,6 +10,29 @@ describe('useNoticeTimer', () => {
     vi.useRealTimers();
   });
 
+  it('resets progress without resuming a paused notice on update', () => {
+    const onClose = vi.fn();
+    const onUpdate = vi.fn();
+    const { result, rerender, unmount } = renderHook(
+      (times: number) => useNoticeTimer(1, onClose, onUpdate, times),
+      { initialProps: 0 },
+    );
+
+    act(() => vi.advanceTimersByTime(800));
+    act(() => result.current[1]());
+    rerender(1);
+    act(() => vi.advanceTimersByTime(2000));
+    expect(onUpdate).toHaveBeenLastCalledWith(0);
+    expect(onClose).not.toHaveBeenCalled();
+
+    act(() => result.current[0]());
+    act(() => vi.advanceTimersByTime(900));
+    expect(onClose).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(200));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    unmount();
+  });
+
   it('preserves the remaining duration when paused repeatedly', () => {
     const onClose = vi.fn();
     const onUpdate = vi.fn();
