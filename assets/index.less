@@ -243,7 +243,8 @@
       transform @notificationMotionDuration @notificationMotionEase,
       inset @notificationMotionDuration @notificationMotionEase,
       clip-path @notificationMotionDuration @notificationMotionEase,
-      opacity @notificationMotionDuration @notificationMotionEase;
+      opacity @notificationMotionDuration @notificationMotionEase,
+      visibility @notificationMotionDuration @notificationMotionEase;
 
     &-section {
       padding-right: 36px;
@@ -322,6 +323,7 @@
 
       .@{notificationPrefixCls}-notice:not(.@{notificationPrefixCls}-notice-stack-in-threshold) {
         opacity: 0;
+        visibility: hidden;
         pointer-events: none;
       }
     }
