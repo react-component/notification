@@ -124,21 +124,20 @@ const Notification = React.forwardRef<HTMLDivElement, NotificationProps>((props,
   const validPercent = 100 - Math.min(Math.max(percent * 100, 0), 100);
   const Progress = components?.progress || DefaultProgress;
 
-  React.useEffect(() => {
-    if (!pauseOnHover) {
-      return;
-    }
+  const paused = pauseOnHover && (forcedHovering || hovering);
 
-    if (forcedHovering) {
+  React.useEffect(() => {
+    if (paused) {
       onPause();
-    } else if (!hovering) {
+    } else {
       onResume();
     }
-  }, [forcedHovering, hovering, onPause, onResume, pauseOnHover]);
+  }, [paused, onPause, onResume]);
 
   // ========================= Hover ==========================
   function onInternalMouseEnter(event: React.MouseEvent<HTMLDivElement>) {
     setHovering(true);
+    // Stop counting time before another frame can run ahead of the effect.
     if (pauseOnHover) {
       onPause();
     }
@@ -147,6 +146,7 @@ const Notification = React.forwardRef<HTMLDivElement, NotificationProps>((props,
 
   function onInternalMouseLeave(event?: React.MouseEvent<HTMLDivElement>) {
     setHovering(false);
+    // A batched enter and leave can leave the effect's paused value unchanged.
     if (pauseOnHover && !forcedHovering) {
       onResume();
     }

@@ -406,6 +406,76 @@ describe('Notification.Basic', () => {
     expect(document.querySelector('.test')).toBeFalsy();
   });
 
+  it('pauses before the next frame can close a notice during mouse enter', () => {
+    const onClose = vi.fn();
+    const { container } = render(
+      <Notification
+        prefixCls="rc-notification"
+        duration={1}
+        onClose={onClose}
+        onMouseEnter={() => vi.advanceTimersByTime(10)}
+      />,
+    );
+
+    act(() => {
+      vi.advanceTimersByTime(999);
+    });
+    fireEvent.mouseEnter(container.firstElementChild!);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])(
+    'handles batched mouse enter and leave with forced hovering set to %s',
+    (hovering) => {
+      const onClose = vi.fn();
+      const { container } = render(
+        <Notification
+          prefixCls="rc-notification"
+          duration={1}
+          hovering={hovering}
+          onClose={onClose}
+        />,
+      );
+      const notice = container.firstElementChild!;
+
+      act(() => {
+        fireEvent.mouseEnter(notice);
+        fireEvent.mouseLeave(notice);
+      });
+      act(() => step(1100));
+
+      expect(onClose).toHaveBeenCalledTimes(hovering ? 0 : 1);
+    },
+  );
+
+  it('resumes a hovered notice when pauseOnHover is disabled', () => {
+    const { instance } = renderDemo();
+    const notice = { key: 'upload', description: 'Uploading', duration: 1 };
+
+    act(() => instance.open(notice));
+    fireEvent.mouseEnter(document.querySelector('.rc-notification-notice'));
+    act(() => instance.open({ ...notice, pauseOnHover: false }));
+    act(() => step(1100));
+
+    expect(document.querySelector('.rc-notification-notice')).toBeNull();
+  });
+
+  it('keeps a hovered notice paused when its duration changes', () => {
+    const { instance } = renderDemo();
+    const notice = { key: 'upload', description: 'Uploading', duration: 0 };
+
+    act(() => instance.open(notice));
+    fireEvent.mouseEnter(document.querySelector('.rc-notification-notice'));
+    act(() => instance.open({ ...notice, description: 'Done', duration: 1 }));
+    act(() => step(1100));
+
+    const updated = document.querySelector('.rc-notification-notice');
+    expect(updated).toHaveTextContent('Done');
+    fireEvent.mouseLeave(updated);
+    act(() => step(1100));
+    expect(document.querySelector('.rc-notification-notice')).toBeNull();
+  });
+
   describe('pauseOnHover is false', () => {
     it('does not freeze when pauseOnHover is false', () => {
       const { instance } = renderDemo();
