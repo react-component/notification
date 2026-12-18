@@ -154,9 +154,24 @@ const Notification = React.forwardRef<HTMLDivElement, NotificationProps>((props,
   }
 
   function onInternalCloseClick(event: React.MouseEvent<HTMLButtonElement>) {
+    if (closableConfig.disabled) {
+      return;
+    }
     event.preventDefault();
     event.stopPropagation();
     onInternalClose();
+  }
+
+  function onInternalClickCapture(event: React.MouseEvent<HTMLDivElement>) {
+    const target = event.target;
+    if (
+      closableConfig.disabled &&
+      target instanceof Element &&
+      target.closest(`.${noticePrefixCls}-close`)
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
   }
 
   const destroy = useEvent(() => {
@@ -267,6 +282,7 @@ const Notification = React.forwardRef<HTMLDivElement, NotificationProps>((props,
       })}
       style={mergedStyle}
       // Events
+      onClickCapture={onInternalClickCapture}
       onClick={onClick}
       onMouseEnter={onInternalMouseEnter}
       onMouseLeave={onInternalMouseLeave}
@@ -279,6 +295,7 @@ const Notification = React.forwardRef<HTMLDivElement, NotificationProps>((props,
           type="button"
           className={clsx(`${noticePrefixCls}-close`, classNames?.close)}
           aria-label="Close"
+          disabled={closableConfig.disabled}
           {...closeBtnAriaProps}
           style={styles?.close}
           onClick={onInternalCloseClick}
