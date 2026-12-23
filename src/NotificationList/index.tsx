@@ -129,6 +129,9 @@ const NotificationListItem: React.FC<NotificationListItemProps> = (props) => {
   } = props;
   const { key, placement: itemPlacement, ...notificationConfig } = config;
   const strKey = String(key);
+  // CSSMotionList keeps removed notices mounted while they leave. Pause their
+  // timers even when ordinary hover pausing is disabled.
+  const leaving = restProps.notificationIndex === undefined;
 
   const setItemRef = React.useCallback(
     (node: HTMLDivElement | null) => {
@@ -151,8 +154,8 @@ const NotificationListItem: React.FC<NotificationListItemProps> = (props) => {
         ...components,
         ...config.components,
       }}
-      hovering={stackEnabled && listHovering}
-      pauseOnHover={config.pauseOnHover ?? pauseOnHover}
+      hovering={leaving || (stackEnabled && listHovering)}
+      pauseOnHover={leaving || (config.pauseOnHover ?? pauseOnHover)}
       onClose={() => {
         config.onClose?.();
         onNoticeClose?.(key);
