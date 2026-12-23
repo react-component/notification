@@ -48,6 +48,43 @@ describe('closable attributes', () => {
     expect(onButtonClose).toHaveBeenCalledTimes(1);
   });
 
+  it('gives a same-key notice a full duration when reopened during leave', async () => {
+    const onClose = vi.fn();
+    const { instance, getByText, queryByText } = renderDemo({
+      motion: { motionName: 'fade', motionAppear: false, motionDeadline: 2000 },
+    });
+    const notice = { key: 'same', duration: 1, onClose };
+    act(() => instance.open({ ...notice, description: 'First' }));
+    act(() => {
+      vi.advanceTimersByTime(600);
+    });
+    act(() => instance.close(notice.key));
+    act(() => {
+      vi.advanceTimersByTime(100);
+    });
+    expect(getByText('First')).toBeInTheDocument();
+
+    act(() => instance.open({ ...notice, description: 'Reopened' }));
+    act(() => {
+      vi.advanceTimersByTime(999);
+    });
+    expect(getByText('Reopened')).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    act(() => {
+      vi.advanceTimersByTime(50);
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    // Let React commit the leave motion before its deadline.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    act(() => {
+      vi.advanceTimersByTime(2100);
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(queryByText('Reopened')).toBeNull();
+  });
+
   it('keeps a replacement in another placement when the old timer expires', () => {
     const onClose = vi.fn();
     const { instance, getByText } = renderDemo({
