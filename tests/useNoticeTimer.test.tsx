@@ -10,6 +10,26 @@ describe('useNoticeTimer', () => {
     vi.useRealTimers();
   });
 
+  it.each([-60_000, 60_000])('ignores wall-clock adjustments of %i ms', (delta) => {
+    const onClose = vi.fn();
+    const onUpdate = vi.fn();
+    const { result, unmount } = renderHook(() => useNoticeTimer(1, onClose, onUpdate));
+    try {
+      act(() => vi.advanceTimersByTime(200));
+      vi.setSystemTime(Date.now() + delta);
+      act(() => vi.advanceTimersByTime(200));
+      expect(onClose).not.toHaveBeenCalled();
+      act(() => result.current[1]());
+      act(() => vi.advanceTimersByTime(2000));
+      act(() => result.current[0]());
+      expect(onUpdate).toHaveBeenLastCalledWith(0.4);
+      act(() => vi.advanceTimersByTime(650));
+      expect(onClose).toHaveBeenCalledTimes(1);
+    } finally {
+      unmount();
+    }
+  });
+
   it('resets progress without resuming a paused notice on update', () => {
     const onClose = vi.fn();
     const onUpdate = vi.fn();

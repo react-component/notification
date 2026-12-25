@@ -21,7 +21,7 @@ export default function useNoticeTimer(
   const lastRafTimeRef = React.useRef<number | null>(null);
 
   function syncPassTime() {
-    const now = Date.now();
+    const now = performance.now();
     const lastRafTime = lastRafTimeRef.current;
 
     if (lastRafTime !== null) {
@@ -39,7 +39,7 @@ export default function useNoticeTimer(
 
   const onResume = React.useCallback(() => {
     if (durationMs > 0) {
-      lastRafTimeRef.current = Date.now();
+      lastRafTimeRef.current = performance.now();
       setWalking(true);
     } else {
       onEventUpdate(0);
