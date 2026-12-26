@@ -71,36 +71,40 @@ const Notifications = React.forwardRef<NotificationsRef, NotificationsProps>((pr
   const emptyRef = React.useRef(false);
 
   // ========================== Ref ===========================
-  React.useImperativeHandle(ref, () => ({
-    open: (config) => {
-      setConfigList((list) => {
-        let clone = [...list];
+  React.useImperativeHandle(
+    ref,
+    () => ({
+      open: (config) => {
+        setConfigList((list) => {
+          let clone = [...list];
 
-        const index = clone.findIndex((item) => item.key === config.key);
-        const innerConfig: NotificationListConfig = { ...config };
+          const index = clone.findIndex((item) => item.key === config.key);
+          const innerConfig: NotificationListConfig = { ...config };
 
-        if (index >= 0) {
-          innerConfig.times = (list[index]?.times ?? 0) + 1;
-          clone[index] = innerConfig;
-        } else {
-          innerConfig.times = 0;
-          clone.push(innerConfig);
-        }
+          if (index >= 0) {
+            innerConfig.times = (list[index]?.times ?? 0) + 1;
+            clone[index] = innerConfig;
+          } else {
+            innerConfig.times = 0;
+            clone.push(innerConfig);
+          }
 
-        if (maxCount && maxCount > 0 && clone.length > maxCount) {
-          clone = clone.slice(-maxCount);
-        }
+          if (maxCount && maxCount > 0 && clone.length > maxCount) {
+            clone = clone.slice(-maxCount);
+          }
 
-        return clone;
-      });
-    },
-    close: (key) => {
-      setConfigList((list) => list.filter((item) => item.key !== key));
-    },
-    destroy: () => {
-      setConfigList([]);
-    },
-  }));
+          return clone;
+        });
+      },
+      close: (key) => {
+        setConfigList((list) => list.filter((item) => item.key !== key));
+      },
+      destroy: () => {
+        setConfigList([]);
+      },
+    }),
+    [maxCount],
+  );
 
   // ======================== Effect =========================
   React.useEffect(() => {
