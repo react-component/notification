@@ -77,6 +77,47 @@ describe('Notification.Hooks', () => {
     unmount();
   });
 
+  it('flushes queued notifications when the holder mounts later', () => {
+    const DelayedHolder = ({ holder }: { holder: ReactElement }) => {
+      const [visible, setVisible] = React.useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setVisible(true)}>
+            Mount holder
+          </button>
+          {visible && holder}
+        </>
+      );
+    };
+
+    const Demo = () => {
+      const [api, holder] = useNotification({ duration: 0 });
+      return (
+        <>
+          <button
+            type="button"
+            onClick={() => {
+              api.open({ key: 'first', description: 'Removed notice' });
+              api.close('first');
+              api.open({ key: 'second', description: 'Queued notice' });
+            }}
+          >
+            Queue notifications
+          </button>
+          <DelayedHolder holder={holder} />
+        </>
+      );
+    };
+
+    const { getByRole, queryByText, getAllByText } = render(<Demo />);
+    fireEvent.click(getByRole('button', { name: 'Queue notifications' }));
+    expect(queryByText('Queued notice')).toBeNull();
+
+    fireEvent.click(getByRole('button', { name: 'Mount holder' }));
+    expect(getAllByText('Queued notice')).toHaveLength(1);
+    expect(queryByText('Removed notice')).toBeNull();
+  });
+
   it('key replace', async () => {
     const Demo = () => {
       const [api, holder] = useNotification();
