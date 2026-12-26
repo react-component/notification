@@ -691,6 +691,40 @@ describe('Notification.Basic', () => {
     expect(closeCount).toEqual(1);
   });
 
+  it('forwards root mouse handlers without losing hover pause', () => {
+    const { instance } = renderDemo();
+    const props = { onMouseEnter: vi.fn(), onMouseLeave: vi.fn(), onClick: vi.fn() };
+    act(() => instance.open({ description: 'Task', duration: 1, props }));
+    const notice = document.querySelector('.rc-notification-notice');
+
+    fireEvent.mouseEnter(notice);
+    fireEvent.click(notice);
+    act(() => step(1100));
+    expect(notice).toBeInTheDocument();
+    fireEvent.mouseLeave(notice);
+    expect(props.onMouseEnter).toHaveBeenCalledTimes(1);
+    expect(props.onClick).toHaveBeenCalledTimes(1);
+    expect(props.onMouseLeave).toHaveBeenCalledTimes(1);
+    act(() => step(1100));
+    expect(notice).not.toBeInTheDocument();
+  });
+
+  it('prefers explicit handlers and does not send a synthetic root leave on unmount', () => {
+    const onClick = vi.fn();
+    const props = { onClick: vi.fn(), onMouseLeave: vi.fn() };
+    const { container, unmount } = render(
+      <Notification prefixCls="rc-notification" onClick={onClick} props={props} />,
+    );
+    const notice = container.firstElementChild!;
+    fireEvent.click(notice);
+    fireEvent.mouseEnter(notice);
+    unmount();
+
+    expect(onClick).toHaveBeenCalledTimes(1);
+    expect(props.onClick).not.toHaveBeenCalled();
+    expect(props.onMouseLeave).not.toHaveBeenCalled();
+  });
+
   it('sets data attributes', () => {
     const { instance } = renderDemo();
 

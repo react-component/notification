@@ -141,7 +141,7 @@ const Notification = React.forwardRef<HTMLDivElement, NotificationProps>((props,
     if (pauseOnHover) {
       onPause();
     }
-    onMouseEnter?.(event);
+    (onMouseEnter ?? rootProps?.onMouseEnter)?.(event);
   }
 
   function onInternalMouseLeave(event?: React.MouseEvent<HTMLDivElement>) {
@@ -150,7 +150,11 @@ const Notification = React.forwardRef<HTMLDivElement, NotificationProps>((props,
     if (pauseOnHover && !forcedHovering) {
       onResume();
     }
-    onMouseLeave?.(event);
+    if (onMouseLeave) {
+      onMouseLeave(event);
+    } else if (event) {
+      rootProps?.onMouseLeave?.(event);
+    }
   }
 
   function onInternalCloseClick(event: React.MouseEvent<HTMLButtonElement>) {
@@ -267,7 +271,7 @@ const Notification = React.forwardRef<HTMLDivElement, NotificationProps>((props,
       })}
       style={mergedStyle}
       // Events
-      onClick={onClick}
+      onClick={onClick ?? rootProps?.onClick}
       onMouseEnter={onInternalMouseEnter}
       onMouseLeave={onInternalMouseLeave}
     >
