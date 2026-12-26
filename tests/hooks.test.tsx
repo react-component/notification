@@ -150,6 +150,103 @@ describe('Notification.Hooks', () => {
     expect(getAllByText('Notice after remount')).toHaveLength(1);
   });
 
+  it('keeps a notification batched with a holder key change', () => {
+    const Demo = () => {
+      const [holderKey, setHolderKey] = React.useState(0);
+      const [api, holder] = useNotification({ duration: 0 });
+
+      return (
+        <>
+          <button
+            type="button"
+            onClick={() => {
+              api.open({ description: 'Notice for the new holder' });
+              setHolderKey(1);
+            }}
+          >
+            Open and replace holder
+          </button>
+          <React.Fragment key={holderKey}>{holder}</React.Fragment>
+        </>
+      );
+    };
+
+    const { getByRole, getAllByText } = render(<Demo />);
+    fireEvent.click(getByRole('button', { name: 'Open and replace holder' }));
+    expect(getAllByText('Notice for the new holder')).toHaveLength(1);
+  });
+
+  it('uses the new maxCount for a notification batched with the change', () => {
+    const Demo = () => {
+      const [maxCount, setMaxCount] = React.useState(1);
+      const [api, holder] = useNotification({ duration: 0, maxCount });
+
+      return (
+        <>
+          <button type="button" onClick={() => api.open({ key: 'a', description: 'Notice A' })}>
+            Open A
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMaxCount(2);
+              api.open({ key: 'b', description: 'Notice B' });
+            }}
+          >
+            Raise limit and open B
+          </button>
+          {holder}
+        </>
+      );
+    };
+
+    const { getByRole, queryByText } = render(<Demo />);
+    fireEvent.click(getByRole('button', { name: 'Open A' }));
+    fireEvent.click(getByRole('button', { name: 'Raise limit and open B' }));
+    expect(queryByText('Notice A')).toBeTruthy();
+    expect(queryByText('Notice B')).toBeTruthy();
+  });
+
+  it('runs each queued task once when maxCount changes in the same batch', () => {
+    const Demo = () => {
+      const [maxCount, setMaxCount] = React.useState(3);
+      const [api, holder] = useNotification({ duration: 0, maxCount });
+      const open = (key: string) => api.open({ key, description: `Notice ${key}` });
+
+      return (
+        <>
+          <button
+            type="button"
+            onClick={() => {
+              open('a');
+              open('b');
+            }}
+          >
+            Open A and B
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMaxCount(2);
+              open('a');
+              open('c');
+            }}
+          >
+            Lower limit and reopen
+          </button>
+          {holder}
+        </>
+      );
+    };
+
+    const { getByRole, queryByText } = render(<Demo />);
+    fireEvent.click(getByRole('button', { name: 'Open A and B' }));
+    fireEvent.click(getByRole('button', { name: 'Lower limit and reopen' }));
+    expect(queryByText('Notice b')).toBeTruthy();
+    expect(queryByText('Notice c')).toBeTruthy();
+    expect(queryByText('Notice a')).toBeNull();
+  });
+
   it('key replace', async () => {
     const Demo = () => {
       const [api, holder] = useNotification();
