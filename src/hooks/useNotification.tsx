@@ -103,13 +103,20 @@ export default function useNotification(
 
   // ========================= Holder =========================
   const [container, setContainer] = React.useState<HTMLElement | ShadowRoot>();
-  const [notifications, setNotifications] = React.useState<NotificationsRef | null>(null);
+  const notificationsRef = React.useRef<NotificationsRef | null>(null);
+  const [holderVersion, setHolderVersion] = React.useState(0);
+  const attachHolder = React.useCallback((holder: NotificationsRef | null) => {
+    notificationsRef.current = holder;
+    if (holder) {
+      setHolderVersion((version) => version + 1);
+    }
+  }, []);
   const [taskQueue, setTaskQueue] = React.useState<Task[]>([]);
 
   const contextHolder = (
     <Notifications
       container={container}
-      ref={setNotifications}
+      ref={attachHolder}
       prefixCls={prefixCls}
       motion={motion}
       maxCount={maxCount}
@@ -159,6 +166,7 @@ export default function useNotification(
 
   React.useEffect(() => {
     // Flush queued tasks when the holder attaches, even if it mounts later.
+    const notifications = notificationsRef.current;
     if (notifications && taskQueue.length) {
       taskQueue.forEach((task) => {
         switch (task.type) {
@@ -180,7 +188,7 @@ export default function useNotification(
         return targetTaskQueue.length === originQueue.length ? originQueue : targetTaskQueue;
       });
     }
-  }, [notifications, taskQueue]);
+  }, [holderVersion, taskQueue]);
 
   // ======================== Return =========================
   return [api, contextHolder];

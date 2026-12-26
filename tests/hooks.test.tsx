@@ -118,6 +118,38 @@ describe('Notification.Hooks', () => {
     expect(queryByText('Removed notice')).toBeNull();
   });
 
+  it('keeps queued notifications when the holder unmounts before they flush', () => {
+    const Demo = () => {
+      const [visible, setVisible] = React.useState(true);
+      const [api, holder] = useNotification({ duration: 0 });
+
+      return (
+        <>
+          <button
+            type="button"
+            onClick={() => {
+              api.open({ description: 'Notice after remount' });
+              setVisible(false);
+            }}
+          >
+            Queue and unmount
+          </button>
+          <button type="button" onClick={() => setVisible(true)}>
+            Remount holder
+          </button>
+          {visible && holder}
+        </>
+      );
+    };
+
+    const { getByRole, queryByText, getAllByText } = render(<Demo />);
+    fireEvent.click(getByRole('button', { name: 'Queue and unmount' }));
+    expect(queryByText('Notice after remount')).toBeNull();
+
+    fireEvent.click(getByRole('button', { name: 'Remount holder' }));
+    expect(getAllByText('Notice after remount')).toHaveLength(1);
+  });
+
   it('key replace', async () => {
     const Demo = () => {
       const [api, holder] = useNotification();
