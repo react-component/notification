@@ -1,10 +1,12 @@
 import React, { ReactElement } from 'react';
 import { render, fireEvent, act } from '@testing-library/react';
+import { getNodeRef, useComposeRef } from '@rc-component/util';
+import type { NotificationsRef } from '../src/Notifications';
 import { useNotification } from '../src';
 import type { NotificationAPI, NotificationConfig } from '../src';
 import NotificationProvider from '../src/NotificationProvider';
 
-require('../assets/index.less');
+import '../assets/index.less';
 
 describe('Notification.Hooks', () => {
   beforeEach(() => {
@@ -208,9 +210,21 @@ describe('Notification.Hooks', () => {
   });
 
   it('runs each queued task once when maxCount changes in the same batch', () => {
+    const opened = vi.fn();
+    const trackHolder = (instance: NotificationsRef | null) => {
+      if (instance) {
+        const original = instance.open;
+        vi.spyOn(instance, 'open').mockImplementation((config) => {
+          opened(config.key);
+          original(config);
+        });
+      }
+    };
+
     const Demo = () => {
       const [maxCount, setMaxCount] = React.useState(3);
       const [api, holder] = useNotification({ duration: 0, maxCount });
+      const ref = useComposeRef(getNodeRef<NotificationsRef>(holder), trackHolder);
       const open = (key: string) => api.open({ key, description: `Notice ${key}` });
 
       return (
@@ -234,7 +248,9 @@ describe('Notification.Hooks', () => {
           >
             Lower limit and reopen
           </button>
-          {holder}
+          {React.cloneElement(holder as ReactElement<React.RefAttributes<NotificationsRef>>, {
+            ref,
+          })}
         </>
       );
     };
@@ -242,6 +258,7 @@ describe('Notification.Hooks', () => {
     const { getByRole, queryByText } = render(<Demo />);
     fireEvent.click(getByRole('button', { name: 'Open A and B' }));
     fireEvent.click(getByRole('button', { name: 'Lower limit and reopen' }));
+    expect(opened.mock.calls).toEqual([['a'], ['b'], ['a'], ['c']]);
     expect(queryByText('Notice b')).toBeTruthy();
     expect(queryByText('Notice c')).toBeTruthy();
     expect(queryByText('Notice a')).toBeNull();
