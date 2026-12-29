@@ -247,6 +247,7 @@ const Notification = React.forwardRef<HTMLDivElement, NotificationProps>((props,
     '--notification-index'?: number;
     '--notification-y'?: string;
   } = {
+    ...rootProps?.style,
     '--notification-index': mergedNotificationIndex,
     ...styles?.root,
     ...style,
@@ -265,7 +266,7 @@ const Notification = React.forwardRef<HTMLDivElement, NotificationProps>((props,
       role={mergedRole}
       data-notification-index={mergedNotificationIndex}
       // Styles
-      className={clsx(noticePrefixCls, className, classNames?.root, {
+      className={clsx(noticePrefixCls, rootProps?.className, className, classNames?.root, {
         [`${noticePrefixCls}-closable`]: mergedClosable,
         [`${noticePrefixCls}-stack-in-threshold`]: stackInThreshold,
       })}

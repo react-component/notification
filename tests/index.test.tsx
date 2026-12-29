@@ -725,6 +725,28 @@ describe('Notification.Basic', () => {
     expect(props.onMouseLeave).not.toHaveBeenCalled();
   });
 
+  it('merges root props with notice classes and styles', () => {
+    const { instance } = renderDemo();
+
+    act(() => {
+      instance.open({
+        description: 'Notice',
+        props: {
+          className: 'extra',
+          style: { padding: 8, margin: 4, opacity: 0.5 },
+        },
+        classNames: { root: 'semantic' },
+        styles: { root: { margin: 12, opacity: 0.6 } },
+        className: 'custom',
+        style: { opacity: 0.8 },
+      });
+    });
+
+    const notice = document.querySelector('.rc-notification-notice');
+    expect(notice).toHaveClass('extra', 'semantic', 'custom');
+    expect(notice).toHaveStyle({ padding: '8px', margin: '12px', opacity: '0.8' });
+  });
+
   it('sets data attributes', () => {
     const { instance } = renderDemo();
 
