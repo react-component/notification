@@ -134,4 +134,39 @@ describe('stack', () => {
     fireEvent.mouseLeave(document.querySelector('.rc-notification-list-content'));
     expect(document.querySelector('.rc-notification-stack-expanded')).toBeFalsy();
   });
+
+  it('keeps the close button above the stack overlay', async () => {
+    const source = await readFile('assets/index.less', 'utf-8');
+    const { css } = await less.render(source);
+    const stylesheet = document.createElement('style');
+    stylesheet.textContent = css;
+    document.head.appendChild(stylesheet);
+
+    const Demo = () => {
+      const [api, holder] = useNotification({ stack: { threshold: 3 } });
+
+      return (
+        <>
+          <button
+            type="button"
+            onClick={() => {
+              api.open({ title: 'Notice', closable: true, duration: false });
+            }}
+          />
+          {holder}
+        </>
+      );
+    };
+
+    try {
+      const { container } = render(<Demo />);
+      fireEvent.click(container.querySelector('button'));
+
+      const closeButton = document.querySelector('.rc-notification-notice-close');
+      expect(closeButton).toBeTruthy();
+      expect(getComputedStyle(closeButton).zIndex).toBe('1');
+    } finally {
+      stylesheet.remove();
+    }
+  });
 });
