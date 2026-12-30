@@ -407,6 +407,33 @@ describe('Notification.Basic', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('stays paused when mouse leave transfers focus to an action in the same event', () => {
+    const action = React.createRef<HTMLButtonElement>();
+    const onClose = vi.fn();
+    const { instance } = renderDemo({ duration: 1, pauseOnFocus: true });
+    act(() => {
+      instance.open({
+        actions: <button ref={action}>Details</button>,
+        onMouseLeave: () => action.current?.focus(),
+        onClose,
+      });
+    });
+
+    const notice = document.querySelector('.rc-notification-notice');
+    act(() => step(400));
+    fireEvent.mouseEnter(notice);
+    fireEvent.mouseLeave(notice);
+    expect(document.activeElement).toBe(action.current);
+    act(() => step(1500));
+    expect(onClose).not.toHaveBeenCalled();
+
+    act(() => action.current.blur());
+    act(() => step(500));
+    expect(onClose).not.toHaveBeenCalled();
+    act(() => step(200));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it('resumes when a same-key update removes the focused action', async () => {
     const onClose = vi.fn();
     const { instance } = renderDemo({ duration: 1, pauseOnHover: false });

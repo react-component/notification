@@ -136,7 +136,7 @@ const Notification = React.forwardRef<HTMLDivElement, NotificationProps>((props,
   const mergedRef = useComposeRef(rootRef, ref);
   const [focused, setFocused] = React.useState(false);
   const focusPaused = pauseOnFocus && focused;
-  const paused = focusPaused || (pauseOnHover && (forcedHovering || hovering));
+  const hoverPaused = pauseOnHover && (forcedHovering || hovering);
 
   // Replacing a focused action can remove it without a blur event.
   useLayoutEffect(() => {
@@ -155,12 +155,14 @@ const Notification = React.forwardRef<HTMLDivElement, NotificationProps>((props,
   }, [pauseOnFocus, focused]);
 
   React.useEffect(() => {
-    if (paused) {
+    // A mouse leave can hand off to focus in the same event. Reconcile
+    // each reason separately even if the combined pause stays true.
+    if (hoverPaused || focusPaused) {
       onPause();
     } else {
       onResume();
     }
-  }, [paused, onPause, onResume]);
+  }, [hoverPaused, focusPaused, onPause, onResume]);
 
   // ========================= Hover ==========================
   function onInternalMouseEnter(event: React.MouseEvent<HTMLDivElement>) {
