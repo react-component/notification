@@ -10,7 +10,7 @@ const defaultGetContainer = () => document.body;
 type OptionalConfig = Partial<NotificationListConfig>;
 type SharedConfig = Pick<
   NotificationListConfig,
-  'placement' | 'closable' | 'duration' | 'showProgress'
+  'placement' | 'closable' | 'duration' | 'showProgress' | 'pauseOnFocus'
 >;
 
 export interface NotificationConfig extends Omit<NotificationsProps, 'container'> {
@@ -22,6 +22,7 @@ export interface NotificationConfig extends Omit<NotificationsProps, 'container'
   closable?: NotificationListConfig['closable'];
   duration?: number | false | null;
   showProgress?: NotificationListConfig['showProgress'];
+  pauseOnFocus?: NotificationListConfig['pauseOnFocus'];
 }
 
 export interface NotificationAPI {
@@ -83,6 +84,7 @@ export default function useNotification(
     closable,
     duration,
     showProgress,
+    pauseOnFocus,
     pauseOnHover,
     classNames,
     styles,
@@ -99,6 +101,7 @@ export default function useNotification(
     closable,
     duration,
     showProgress,
+    pauseOnFocus,
   };
 
   // ========================= Holder =========================

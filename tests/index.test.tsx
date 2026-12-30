@@ -366,6 +366,88 @@ describe('Notification.Basic', () => {
     expect(document.querySelectorAll('.freeze')).toHaveLength(0);
   });
 
+  it('pauses across focused actions until hover and focus both end', () => {
+    const onClose = vi.fn();
+    const onFocus = vi.fn();
+    const onBlur = vi.fn();
+    const { instance } = renderDemo({ duration: 1, pauseOnFocus: true });
+    act(() => {
+      instance.open({
+        actions: (
+          <>
+            <button>First</button>
+            <button>Next</button>
+          </>
+        ),
+        onClose,
+        props: { onFocus, onBlur },
+      });
+    });
+    const notice = document.querySelector('.rc-notification-notice');
+    const [first, next] = Array.from(notice.querySelectorAll('button'));
+    act(() => step(400));
+    act(() => first.focus());
+    fireEvent.mouseEnter(notice);
+    fireEvent.mouseLeave(notice);
+    act(() => step(1500));
+    expect(onClose).not.toHaveBeenCalled();
+    act(() => next.focus());
+    act(() => step(1500));
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.mouseEnter(notice);
+    act(() => next.blur());
+    act(() => step(1500));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(onFocus).toHaveBeenCalledTimes(2);
+    expect(onBlur).toHaveBeenCalledTimes(2);
+    fireEvent.mouseLeave(notice);
+    act(() => step(500));
+    expect(onClose).not.toHaveBeenCalled();
+    act(() => step(200));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('resumes when a same-key update removes the focused action', async () => {
+    const onClose = vi.fn();
+    const { instance } = renderDemo({ duration: 1, pauseOnHover: false });
+    const config = { key: 'job', onClose, pauseOnFocus: true };
+    act(() => instance.open({ ...config, actions: <button>Cancel</button> }));
+    act(() => document.querySelector<HTMLButtonElement>('.rc-notification-notice button').focus());
+    act(() => step(1500));
+    expect(onClose).not.toHaveBeenCalled();
+    await act(async () => {
+      instance.open({ ...config, description: 'Complete' });
+    });
+    act(() => step(1100));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('resumes when an action removes itself without updating the notice', async () => {
+    const onClose = vi.fn();
+    const Action = () => {
+      const [visible, setVisible] = React.useState(true);
+      return visible ? <button onClick={() => setVisible(false)}>Done</button> : null;
+    };
+    const { instance } = renderDemo({ duration: 1, pauseOnFocus: true });
+    act(() => instance.open({ actions: <Action />, onClose }));
+    const action = document.querySelector<HTMLButtonElement>('.rc-notification-notice button');
+    act(() => action.focus());
+    await act(async () => {
+      fireEvent.click(action);
+    });
+    act(() => step(1100));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets one notice opt out of the default focus pause', () => {
+    const onClose = vi.fn();
+    const { instance } = renderDemo({ duration: 1, pauseOnFocus: true });
+    act(() => instance.open({ pauseOnFocus: false, actions: <button>Details</button>, onClose }));
+    act(() => document.querySelector<HTMLButtonElement>('.rc-notification-notice button').focus());
+    act(() => step(1100));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it('continue timing after hover', () => {
     const { instance } = renderDemo({
       duration: 1,
