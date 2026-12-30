@@ -1076,6 +1076,31 @@ describe('Notification.Basic', () => {
     expect(document.querySelector('.rc-notification-list-content')).toHaveClass('bamboo');
   });
 
+  it('remeasures a notice when its content changes under the same key', () => {
+    const height = vi
+      .spyOn(HTMLElement.prototype, 'offsetHeight', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        return this.textContent === 'longer' ? 40 : 20;
+      });
+    try {
+      const { instance } = renderDemo();
+      act(() => {
+        instance.open({ key: 'first', description: 'first', duration: false });
+        instance.open({ key: 'second', description: 'short', duration: false });
+      });
+      const list = document.querySelector('.rc-notification-list-content');
+      expect(list).toHaveStyle({ height: '40px' });
+
+      act(() => {
+        instance.open({ key: 'second', description: 'longer', duration: false });
+      });
+      expect(list).toHaveStyle({ height: '60px' });
+      expect(list.firstElementChild).toHaveStyle({ '--notification-y': '40px' });
+    } finally {
+      height.mockRestore();
+    }
+  });
+
   it('should expose top notice size on listContent', () => {
     const offsetHeightSpy = vi
       .spyOn(HTMLElement.prototype, 'offsetHeight', 'get')
