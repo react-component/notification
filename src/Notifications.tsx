@@ -69,21 +69,24 @@ const Notifications = React.forwardRef<NotificationsRef, NotificationsProps>((pr
   const [configList, setConfigList] = React.useState<NotificationListConfig[]>([]);
   const [placements, setPlacements] = React.useState<Placements>({});
   const emptyRef = React.useRef(false);
+  const openIdRef = React.useRef(0);
 
   // ========================== Ref ===========================
   React.useImperativeHandle(ref, () => ({
     open: (config) => {
+      // A removed key may still be mounted in CSSMotionList. Give each open
+      // a distinct timer reset even when the previous config is already gone.
+      const times = openIdRef.current;
+      openIdRef.current += 1;
       setConfigList((list) => {
         let clone = [...list];
 
         const index = clone.findIndex((item) => item.key === config.key);
-        const innerConfig: NotificationListConfig = { ...config };
+        const innerConfig: NotificationListConfig = { ...config, times };
 
         if (index >= 0) {
-          innerConfig.times = (list[index]?.times ?? 0) + 1;
           clone[index] = innerConfig;
         } else {
-          innerConfig.times = 0;
           clone.push(innerConfig);
         }
 
