@@ -1,6 +1,6 @@
 import { CSSMotionList } from '@rc-component/motion';
 import type { CSSMotionProps } from '@rc-component/motion';
-import { useComposeRef } from '@rc-component/util';
+import { useComposeRef, useLayoutEffect } from '@rc-component/util';
 import { clsx } from 'clsx';
 import * as React from 'react';
 import useListPosition from '../hooks/useListPosition';
@@ -133,13 +133,15 @@ const NotificationListItem: React.FC<NotificationListItemProps> = (props) => {
   // timers even when ordinary hover pausing is disabled.
   const leaving = restProps.notificationIndex === undefined;
 
-  const setItemRef = React.useCallback(
-    (node: HTMLDivElement | null) => {
-      setNodeSize(strKey, node);
-    },
-    [setNodeSize, strKey],
-  );
-  const ref = useComposeRef(nodeRef, setItemRef);
+  const itemRef = React.useRef<HTMLDivElement>(null);
+  const ref = useComposeRef(nodeRef, itemRef);
+
+  // Same-key updates can resize the notice without replacing its DOM node.
+  useLayoutEffect(() => {
+    setNodeSize(strKey, itemRef.current);
+  }, [config, setNodeSize, strKey]);
+
+  useLayoutEffect(() => () => setNodeSize(strKey, null), [setNodeSize, strKey]);
 
   return (
     <Notification
