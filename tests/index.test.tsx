@@ -747,6 +747,21 @@ describe('Notification.Basic', () => {
     expect(notice).toHaveStyle({ padding: '8px', margin: '12px', opacity: '0.8' });
   });
 
+  it('applies the top-level margin after a semantic marginTop', () => {
+    const { instance } = renderDemo();
+    act(() => {
+      instance.open({
+        description: 'Notice',
+        props: { style: { margin: 4 } },
+        styles: { root: { marginTop: 12 } },
+        style: { margin: 20 },
+      });
+    });
+
+    const notice = document.querySelector<HTMLElement>('.rc-notification-notice');
+    expect(notice.style.marginTop).toBe('20px');
+  });
+
   it('sets data attributes', () => {
     const { instance } = renderDemo();
 

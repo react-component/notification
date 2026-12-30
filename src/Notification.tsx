@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { clsx } from 'clsx';
 import useNoticeTimer from './hooks/useNoticeTimer';
-import { isNonNullable, isReactRenderable, useEvent } from '@rc-component/util';
+import { isNonNullable, isReactRenderable, omit, useEvent } from '@rc-component/util';
 import useClosable, { type ClosableType } from './hooks/useClosable';
 import DefaultProgress from './Progress';
 import type { NotificationProgressProps } from './Progress';
@@ -243,11 +243,15 @@ const Notification = React.forwardRef<HTMLDivElement, NotificationProps>((props,
   ) : null;
 
   // ========================= Render =========================
+  // A later spread replaces a value without moving its key. Keep overridden
+  // shorthands in their original layer so they follow lower-priority longhands.
+  const baseStyle = rootProps?.style;
   const mergedStyle: React.CSSProperties & {
     '--notification-index'?: number;
     '--notification-y'?: string;
   } = {
-    ...rootProps?.style,
+    ...(baseStyle &&
+      omit(baseStyle, Object.keys({ ...styles?.root, ...style }) as (keyof React.CSSProperties)[])),
     '--notification-index': mergedNotificationIndex,
     ...styles?.root,
     ...style,
