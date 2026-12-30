@@ -72,42 +72,38 @@ const Notifications = React.forwardRef<NotificationsRef, NotificationsProps>((pr
   const openIdRef = React.useRef(0);
 
   // ========================== Ref ===========================
-  React.useImperativeHandle(
-    ref,
-    () => ({
-      open: (config) => {
-        // A removed key may still be mounted in CSSMotionList. Give each open
-        // a distinct timer reset even when the previous config is already gone.
-        const times = openIdRef.current;
-        openIdRef.current += 1;
-        setConfigList((list) => {
-          let clone = [...list];
+  React.useImperativeHandle(ref, () => ({
+    open: (config) => {
+      // A removed key may still be mounted in CSSMotionList. Give each open
+      // a distinct timer reset even when the previous config is already gone.
+      const times = openIdRef.current;
+      openIdRef.current += 1;
+      setConfigList((list) => {
+        let clone = [...list];
 
-          const index = clone.findIndex((item) => item.key === config.key);
-          const innerConfig: NotificationListConfig = { ...config, times };
+        const index = clone.findIndex((item) => item.key === config.key);
+        const innerConfig: NotificationListConfig = { ...config, times };
 
-          if (index >= 0) {
-            clone[index] = innerConfig;
-          } else {
-            clone.push(innerConfig);
-          }
+        if (index >= 0) {
+          clone[index] = innerConfig;
+        } else {
+          clone.push(innerConfig);
+        }
 
-          if (maxCount && maxCount > 0 && clone.length > maxCount) {
-            clone = clone.slice(-maxCount);
-          }
+        if (maxCount && maxCount > 0 && clone.length > maxCount) {
+          clone = clone.slice(-maxCount);
+        }
 
-          return clone;
-        });
-      },
-      close: (key) => {
-        setConfigList((list) => list.filter((item) => item.key !== key));
-      },
-      destroy: () => {
-        setConfigList([]);
-      },
-    }),
-    [maxCount],
-  );
+        return clone;
+      });
+    },
+    close: (key) => {
+      setConfigList((list) => list.filter((item) => item.key !== key));
+    },
+    destroy: () => {
+      setConfigList([]);
+    },
+  }), [maxCount]);
 
   // ======================== Effect =========================
   React.useEffect(() => {
