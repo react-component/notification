@@ -112,6 +112,10 @@ export default function useNotification(
     }
   }, []);
   const [taskQueue, setTaskQueue] = React.useState<Task[]>([]);
+  const [flushed] = React.useState(() => new WeakSet<Task>());
+  const enqueue = React.useCallback((task: Task) => {
+    setTaskQueue((queue) => [...queue, task]);
+  }, []);
 
   const contextHolder = (
     <Notifications
@@ -141,20 +145,20 @@ export default function useNotification(
       uniqueKey += 1;
     }
 
-    setTaskQueue((queue) => [...queue, { type: 'open', config: mergedConfig }]);
+    enqueue({ type: 'open', config: mergedConfig });
   });
 
   const api = React.useMemo<NotificationAPI>(
     () => ({
       open,
       close: (key) => {
-        setTaskQueue((queue) => [...queue, { type: 'close', key }]);
+        enqueue({ type: 'close', key });
       },
       destroy: () => {
-        setTaskQueue((queue) => [...queue, { type: 'destroy' }]);
+        enqueue({ type: 'destroy' });
       },
     }),
-    [],
+    [enqueue],
   );
 
   // ======================== Effect =========================
@@ -169,6 +173,9 @@ export default function useNotification(
     const notifications = notificationsRef.current;
     if (notifications && taskQueue.length) {
       taskQueue.forEach((task) => {
+        // React 18 can reattach the holder before the queue cleanup commits.
+        if (flushed.has(task)) return;
+        flushed.add(task);
         switch (task.type) {
           case 'open':
             notifications.open(task.config);
@@ -188,7 +195,7 @@ export default function useNotification(
         return targetTaskQueue.length === originQueue.length ? originQueue : targetTaskQueue;
       });
     }
-  }, [holderVersion, taskQueue]);
+  }, [flushed, holderVersion, taskQueue]);
 
   // ======================== Return =========================
   return [api, contextHolder];
