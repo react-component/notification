@@ -1,7 +1,13 @@
 import * as React from 'react';
 import { clsx } from 'clsx';
 import useNoticeTimer from './hooks/useNoticeTimer';
-import { isNonNullable, isReactRenderable, useEvent } from '@rc-component/util';
+import {
+  isNonNullable,
+  isReactRenderable,
+  useComposeRef,
+  useEvent,
+  useLayoutEffect,
+} from '@rc-component/util';
 import useClosable, { type ClosableType } from './hooks/useClosable';
 import DefaultProgress from './Progress';
 import type { NotificationProgressProps } from './Progress';
@@ -61,6 +67,7 @@ export interface NotificationProps {
   times?: number;
   hovering?: boolean;
   pauseOnHover?: boolean;
+  pauseOnFocus?: boolean;
 
   // Function
   onClick?: React.MouseEventHandler<HTMLDivElement>;
@@ -98,6 +105,7 @@ const Notification = React.forwardRef<HTMLDivElement, NotificationProps>((props,
     times,
     hovering: forcedHovering,
     pauseOnHover = true,
+    pauseOnFocus = false,
 
     // Function
     onClick,
@@ -124,15 +132,37 @@ const Notification = React.forwardRef<HTMLDivElement, NotificationProps>((props,
   const validPercent = 100 - Math.min(Math.max(percent * 100, 0), 100);
   const Progress = components?.progress || DefaultProgress;
 
-  const paused = pauseOnHover && (forcedHovering || hovering);
+  const rootRef = React.useRef<HTMLDivElement>(null);
+  const mergedRef = useComposeRef(rootRef, ref);
+  const [focused, setFocused] = React.useState(false);
+  const focusPaused = pauseOnFocus && focused;
+  const hoverPaused = pauseOnHover && (forcedHovering || hovering);
+
+  // Replacing a focused action can remove it without a blur event.
+  useLayoutEffect(() => {
+    const node = rootRef.current;
+    if (!pauseOnFocus || !node) return;
+
+    const root = node.getRootNode() as Document | ShadowRoot;
+    const syncFocus = () => setFocused(node.contains(root.activeElement));
+    syncFocus();
+
+    if (focused) {
+      const observer = new MutationObserver(syncFocus);
+      observer.observe(node, { childList: true, subtree: true });
+      return () => observer.disconnect();
+    }
+  }, [pauseOnFocus, focused]);
 
   React.useEffect(() => {
-    if (paused) {
+    // A mouse leave can hand off to focus in the same event. Reconcile
+    // each reason separately even if the combined pause stays true.
+    if (hoverPaused || focusPaused) {
       onPause();
     } else {
       onResume();
     }
-  }, [paused, onPause, onResume]);
+  }, [hoverPaused, focusPaused, onPause, onResume]);
 
   // ========================= Hover ==========================
   function onInternalMouseEnter(event: React.MouseEvent<HTMLDivElement>) {
@@ -147,7 +177,7 @@ const Notification = React.forwardRef<HTMLDivElement, NotificationProps>((props,
   function onInternalMouseLeave(event?: React.MouseEvent<HTMLDivElement>) {
     setHovering(false);
     // A batched enter and leave can leave the effect's paused value unchanged.
-    if (pauseOnHover && !forcedHovering) {
+    if (pauseOnHover && !forcedHovering && !focusPaused) {
       onResume();
     }
     if (onMouseLeave) {
@@ -261,7 +291,7 @@ const Notification = React.forwardRef<HTMLDivElement, NotificationProps>((props,
   return (
     <div
       {...rootProps}
-      ref={ref}
+      ref={mergedRef}
       role={mergedRole}
       data-notification-index={mergedNotificationIndex}
       // Styles
@@ -274,6 +304,14 @@ const Notification = React.forwardRef<HTMLDivElement, NotificationProps>((props,
       onClick={onClick ?? rootProps?.onClick}
       onMouseEnter={onInternalMouseEnter}
       onMouseLeave={onInternalMouseLeave}
+      onFocusCapture={(event) => {
+        if (pauseOnFocus) setFocused(event.currentTarget.contains(event.target));
+        rootProps?.onFocusCapture?.(event);
+      }}
+      onBlurCapture={(event) => {
+        if (pauseOnFocus) setFocused(false);
+        rootProps?.onBlurCapture?.(event);
+      }}
     >
       {contentNode}
       {actionsNode}

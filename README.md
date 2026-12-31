@@ -68,6 +68,7 @@ const Demo = () => {
     maxCount: 3,
     showProgress: true,
     pauseOnHover: true,
+    pauseOnFocus: true,
     stack: true,
   });
 
@@ -117,6 +118,7 @@ const [api, holder] = useNotification(config);
 | getContainer        | `() => HTMLElement \| ShadowRoot`                            | `() => document.body` | Notification portal container.                              |
 | maxCount            | `number`                                                     | -                     | Maximum notices to keep. Oldest notices are dropped.        |
 | motion              | `CSSMotionProps \| (placement) => CSSMotionProps`            | -                     | Motion config for notice transitions.                       |
+| pauseOnFocus        | `boolean`                                                    | `false`               | Pause auto-close while focus is inside the notice.          |
 | pauseOnHover        | `boolean`                                                    | `true`                | Pause auto-close timer while hovering.                      |
 | placement           | `Placement`                                                  | `topRight`            | Default placement for opened notices.                       |
 | prefixCls           | `string`                                                     | `rc-notification`     | Class name prefix.                                          |
@@ -149,6 +151,7 @@ const [api, holder] = useNotification(config);
 | icon         | `ReactNode`                                                  | -          | Notice icon.                                                 |
 | key          | `React.Key`                                                  | -          | Unique notice key. Opening with the same key updates it.     |
 | offset       | `number`                                                     | -          | Offset used by stacked positioning.                          |
+| pauseOnFocus | `boolean`                                                    | `false`    | Override the focus pause for this notice.                   |
 | pauseOnHover | `boolean`                                                    | `true`     | Pause this notice while hovering.                            |
 | placement    | `Placement`                                                  | `topRight` | Notice placement.                                            |
 | props        | `HTMLAttributes<HTMLDivElement> & Record<string, any>`       | -          | Extra props passed to the notice root.                       |
