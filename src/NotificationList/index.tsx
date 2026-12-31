@@ -217,8 +217,8 @@ const NotificationList: React.FC<NotificationListProps> = (props) => {
   // ====================== List Measure ======================
   const [gap, setGap] = React.useState(0);
   const contentRef = React.useRef<HTMLDivElement>(null);
-  const [notificationPosition, setNodeSize, totalHeight, topNoticeHeight, topNoticeWidth] =
-    useListPosition(configList, stackPosition, gap);
+  const [notificationPosition, setNodeSize, totalHeight, topNoticeHeight, topNoticeWidth, gaps] =
+    useListPosition(configList, stackPosition, gap, expanded);
   const hasConfigList = !!configList.length;
 
   React.useEffect(() => {
@@ -260,7 +260,7 @@ const NotificationList: React.FC<NotificationListProps> = (props) => {
         height={totalHeight}
         topNoticeHeight={topNoticeHeight}
         topNoticeWidth={topNoticeWidth}
-        className={classNames?.listContent}
+        className={clsx(classNames?.listContent, gaps && `${listPrefixCls}-content-narrow`)}
         style={styles?.listContent}
         ref={contentRef}
         onMouseEnter={() => {
@@ -312,6 +312,19 @@ const NotificationList: React.FC<NotificationListProps> = (props) => {
             );
           }}
         </CSSMotionList>
+        {gaps?.map(({ key, left, width, offset }) => (
+          <div
+            key={key}
+            hidden
+            className={`${listPrefixCls}-gap`}
+            style={{
+              left,
+              width,
+              height: gap,
+              [placement.startsWith('bottom') ? 'bottom' : 'top']: offset,
+            }}
+          />
+        ))}
       </Content>
     </div>
   );
