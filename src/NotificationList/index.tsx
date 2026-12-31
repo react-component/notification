@@ -323,8 +323,22 @@ const NotificationList: React.FC<NotificationListProps> = (props) => {
       });
 
       const bounds = moving.size ? content.getBoundingClientRect() : null;
-      const scaleX = bounds?.width ? content.clientWidth / bounds.width : 0;
-      const scaleY = bounds?.height ? (content.clientHeight || totalHeight) / bounds.height : 0;
+      let scaleX = 0;
+      let scaleY = 0;
+      let borderLeft = 0;
+      let edgeBorder = 0;
+      if (bounds?.width && bounds.height) {
+        // Client rects measure the border box, but absolute insets start at the padding edge.
+        const style = window.getComputedStyle(content);
+        borderLeft = parseFloat(style.borderLeftWidth) || 0;
+        const borderRight = parseFloat(style.borderRightWidth) || 0;
+        const borderTop = parseFloat(style.borderTopWidth) || 0;
+        const borderBottom = parseFloat(style.borderBottomWidth) || 0;
+        scaleX = (content.clientWidth + borderLeft + borderRight) / bounds.width;
+        scaleY = ((content.clientHeight || totalHeight) + borderTop + borderBottom) / bounds.height;
+        edgeBorder = edge === 'top' ? borderTop : borderBottom;
+      }
+
       const rects = new Map<HTMLDivElement, DOMRect>();
       const measure = (node: HTMLDivElement) => {
         if (!rects.has(node)) rects.set(node, node.getBoundingClientRect());
@@ -341,13 +355,15 @@ const NotificationList: React.FC<NotificationListProps> = (props) => {
         const left = Math.max(oldRect.left, newRect.left);
         const right = Math.min(oldRect.right, newRect.right);
         const start =
-          (edge === 'top' ? newRect.bottom - bounds.top : bounds.bottom - newRect.top) * scaleY;
+          (edge === 'top' ? newRect.bottom - bounds.top : bounds.bottom - newRect.top) * scaleY -
+          edgeBorder;
         const end =
-          (edge === 'top' ? oldRect.top - bounds.top : bounds.bottom - oldRect.bottom) * scaleY;
+          (edge === 'top' ? oldRect.top - bounds.top : bounds.bottom - oldRect.bottom) * scaleY -
+          edgeBorder;
         // Round outward behind both cards so Firefox hit testing can't miss a fractional edge.
         const offset = end > start ? Math.floor(start) : start;
         return {
-          left: (left - bounds.left) * scaleX,
+          left: (left - bounds.left) * scaleX - borderLeft,
           width: Math.max(0, right - left) * scaleX,
           offset,
           height: end > start ? Math.ceil(end) - offset : 0,

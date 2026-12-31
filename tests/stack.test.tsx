@@ -227,6 +227,48 @@ describe('stack', () => {
       },
     );
 
+    it.each(['top', 'bottom'] as const)(
+      'tracks the moving %s gap inside a scaled list with asymmetric borders',
+      (edge) => {
+        vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+        const { container } = render(
+          <NotificationList
+            placement={edge}
+            stack
+            styles={{ listContent: { borderStyle: 'solid', borderWidth: '2px 3px 5px 7px' } }}
+            configList={[
+              { key: 'old', style: { width: 100, left: 50 }, duration: false },
+              { key: 'new', style: { width: 130, left: 0 }, duration: false },
+            ]}
+          />,
+        );
+        const content = container.querySelector('.rc-notification-list-content');
+        const [old, newest] = content.children;
+        const gap = content.querySelector('.rc-notification-list-gap');
+        // Scale the 312 x 88 padding box and its borders by 1.5 horizontally and 2 vertically.
+        vi.spyOn(content, 'getBoundingClientRect').mockReturnValue(new DOMRect(30, 100, 483, 190));
+        const box = (left: number, offset: number, width: number) =>
+          new DOMRect(
+            30 + (7 + left) * 1.5,
+            100 + (2 + (edge === 'top' ? offset : 88 - offset - 40)) * 2,
+            width * 1.5,
+            80,
+          );
+        vi.spyOn(newest, 'getBoundingClientRect').mockReturnValue(box(0, 0, 130));
+        vi.spyOn(old, 'getBoundingClientRect').mockReturnValue(box(50.5, 53.25, 100));
+
+        transition(old, edge, 'transitionstart');
+        expect(gap).toHaveStyle({
+          [edge]: '40px',
+          height: '14px',
+          left: '50.5px',
+          width: '79.5px',
+        });
+        transition(old, edge);
+        expect(gap).toHaveStyle({ [edge]: '40px', height: '8px', left: '50px', width: '80px' });
+      },
+    );
+
     it('shares one vertical frame and restores the latest static gap without getAnimations', () => {
       vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
       vi.stubGlobal('ResizeObserver', undefined);
