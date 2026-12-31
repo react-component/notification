@@ -366,6 +366,22 @@ describe('Notification.Basic', () => {
     expect(document.querySelectorAll('.freeze')).toHaveLength(0);
   });
 
+  it('continues auto-close while an action is focused by default', () => {
+    const onClose = vi.fn();
+    const { instance, getByRole } = renderDemo({ duration: 1 });
+    act(() => instance.open({ actions: <button>Details</button>, onClose }));
+
+    const action = getByRole('button', { name: 'Details' });
+    act(() => step(400));
+    act(() => action.focus());
+    expect(document.activeElement).toBe(action);
+
+    act(() => step(500));
+    expect(onClose).not.toHaveBeenCalled();
+    act(() => step(200));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it('pauses across focused actions until hover and focus both end', () => {
     const onClose = vi.fn();
     const onFocus = vi.fn();
