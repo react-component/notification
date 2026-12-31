@@ -86,9 +86,13 @@ describe('stack', () => {
       expect(getComputedStyle(hiddenNotice).visibility).toBe('hidden');
       expect(getComputedStyle(shownNotice).visibility).toBe('visible');
 
-      fireEvent.mouseEnter(document.querySelector('.rc-notification-list-content'));
+      const list = document.querySelector('.rc-notification-list');
+      const listContent = list.querySelector('.rc-notification-list-content');
+      fireEvent.mouseEnter(listContent);
 
       expect(getComputedStyle(hiddenNotice).visibility).toBe('visible');
+      expect(getComputedStyle(list).pointerEvents).toBe('none');
+      expect(getComputedStyle(listContent).pointerEvents).toBe('auto');
     } finally {
       stylesheet.remove();
     }
