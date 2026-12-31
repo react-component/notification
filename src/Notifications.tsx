@@ -103,7 +103,7 @@ const Notifications = React.forwardRef<NotificationsRef, NotificationsProps>((pr
     destroy: () => {
       setConfigList([]);
     },
-  }));
+  }), [maxCount]);
 
   // ======================== Effect =========================
   React.useEffect(() => {
