@@ -233,7 +233,7 @@ const NotificationList: React.FC<NotificationListProps> = (props) => {
     const nextGap = parseFloat(rowGap || cssGap) || 0;
 
     setGap((prevGap) => (prevGap === nextGap ? prevGap : nextGap));
-  }, [hasConfigList]);
+  }, [hasConfigList, classNames?.listContent, styles?.listContent]);
 
   // ========================= Render =========================
   const listPrefixCls = `${prefixCls}-list`;
