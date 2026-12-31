@@ -2,7 +2,14 @@ import * as React from 'react';
 import type { StackConfig } from '../useStack';
 import useSizes from './useSizes';
 
-type Gap = { key: string; left: number; width: number; offset: number };
+type Gap = {
+  key: string;
+  newerKey: string;
+  ref: React.RefObject<HTMLDivElement | null>;
+  left: number;
+  width: number;
+  offset: number;
+};
 
 /**
  * Calculates each notification's position and the full list height.
@@ -13,7 +20,7 @@ export default function useListPosition(
   gap = 0,
   expanded = false,
 ) {
-  const [sizeMap, setNodeSize] = useSizes(expanded);
+  const [sizeMap, setNodeSize, nodesRef] = useSizes(expanded);
 
   return React.useMemo(() => {
     let offsetY = 0;
@@ -43,12 +50,20 @@ export default function useListPosition(
         nextNotificationPosition.set(key, y);
 
         if (nextGaps && index > 0 && gap > 0) {
-          const prev = sizeMap[String(notices[index - 1].key)];
+          const newerKey = String(notices[index - 1].key);
+          const prev = sizeMap[newerKey];
           const current = sizeMap[key];
           const left = Math.max(prev.left, current.left);
           const right = Math.min(prev.left + prev.width, current.left + current.width);
           if (right > left) {
-            nextGaps.push({ key, left, width: right - left, offset: y - gap });
+            nextGaps.push({
+              key,
+              newerKey,
+              ref: React.createRef<HTMLDivElement>(),
+              left,
+              width: right - left,
+              offset: y - gap,
+            });
           }
         }
 
@@ -75,6 +90,7 @@ export default function useListPosition(
       nextTopNoticeHeight,
       nextTopNoticeWidth,
       nextGaps,
+      nodesRef,
     ] as const;
   }, [configList, expanded, gap, setNodeSize, sizeMap, stack]);
 }

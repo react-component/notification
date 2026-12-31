@@ -14,6 +14,7 @@ export type NodeSizeMap = Record<string, NodeSize>;
  */
 export default function useSizes(expanded: boolean) {
   const [sizeMap, setSizeMap] = React.useState<NodeSizeMap>({});
+  const nodesRef = React.useRef(new Map<string, HTMLDivElement>());
 
   const measure = React.useCallback(
     (key: string, node: HTMLDivElement | null) => {
@@ -59,21 +60,21 @@ export default function useSizes(expanded: boolean) {
   );
 
   const setNodeSize = React.useMemo(() => {
-    if (!expanded || typeof ResizeObserver === 'undefined') return measure;
+    if (!expanded) return measure;
 
-    const nodes = new Map<string, HTMLDivElement>();
     let observer: ResizeObserver;
 
     return (key: string, node: HTMLDivElement | null) => {
+      const nodes = nodesRef.current;
       const previous = nodes.get(key);
       if (previous && previous !== node) {
-        observer.unobserve(previous);
+        observer?.unobserve(previous);
         nodes.delete(key);
-        if (!nodes.size) observer.disconnect();
+        if (!nodes.size) observer?.disconnect();
       }
 
       if (node && previous !== node) {
-        if (!nodes.size) {
+        if (!nodes.size && typeof ResizeObserver !== 'undefined') {
           // A container resize can move right-aligned notices without resizing them.
           observer = new ResizeObserver(() => {
             nodes.forEach((item, itemKey) => measure(itemKey, item));
@@ -81,11 +82,11 @@ export default function useSizes(expanded: boolean) {
           observer.observe(node.parentElement);
         }
         nodes.set(key, node);
-        observer.observe(node);
+        observer?.observe(node);
       }
       measure(key, node);
     };
   }, [expanded, measure]);
 
-  return [sizeMap, setNodeSize] as const;
+  return [sizeMap, setNodeSize, nodesRef] as const;
 }

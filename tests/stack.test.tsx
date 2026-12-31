@@ -135,6 +135,166 @@ describe('stack', () => {
       });
     }
 
+    it.each(['top', 'bottom'] as const)(
+      'follows the visible %s gap when the middle notice leaves',
+      (edge) => {
+        vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+        const list = (middle: boolean) => (
+          <NotificationList
+            placement={edge}
+            stack={{ threshold: 1 }}
+            motion={{ motionName: 'fade', motionAppear: false }}
+            configList={[
+              { key: 'old', title: 'Old', style: { width: 100, left: 50 }, duration: false },
+              ...(middle ? [{ key: 'middle', style: { width: 90, left: 60 } }] : []),
+              { key: 'new', style: { width: 130, left: 0 }, duration: false },
+            ]}
+          />
+        );
+        const { container, rerender } = render(list(true));
+        const content = container.querySelector('.rc-notification-list-content');
+        const [old, leaving, newest] = content.children;
+        fireEvent.mouseEnter(newest);
+        expect(content.querySelectorAll('.rc-notification-list-gap')).toHaveLength(2);
+
+        // The list is scaled independently on each axis. The old card is still
+        // 21 local pixels away, even though its target gap is only 8px.
+        const box = (left: number, offset: number, width: number) =>
+          new DOMRect(
+            30 + left * 2,
+            100 + (edge === 'top' ? offset : 88 - offset - 40) * 1.5,
+            width * 2,
+            60,
+          );
+        vi.spyOn(content, 'getBoundingClientRect').mockReturnValue(new DOMRect(30, 100, 624, 132));
+        Object.defineProperty(content, 'clientHeight', { value: 88 });
+        const newestRect = vi
+          .spyOn(newest, 'getBoundingClientRect')
+          .mockReturnValue(box(20, 4, 120));
+        const rect = vi.spyOn(old, 'getBoundingClientRect').mockReturnValue(box(80, 65, 100));
+        const leavingRect = vi.spyOn(leaving, 'getBoundingClientRect');
+        const running = { transitionProperty: edge, playState: 'running' };
+        const animation = { ...running, playState: 'paused', pending: false };
+        Object.defineProperty(old, 'getAnimations', {
+          value: () => [
+            animation,
+            { ...running, effect: { pseudoElement: '::after' } },
+            { ...running, effect: { target: old.firstElementChild } },
+            { ...running, transitionProperty: 'left' },
+          ],
+        });
+        rerender(list(false));
+        expect(leaving).toHaveAttribute('data-notification-index', '1');
+        expect(old).toHaveAttribute('data-notification-index', '1');
+        const gap = content.querySelector('.rc-notification-list-gap');
+        expect(gap).toHaveStyle({ [edge]: '44px', height: '21px', left: '80px', width: '60px' });
+        expect(leavingRect).not.toHaveBeenCalled();
+
+        // Cover both fractional edges in local pixels without widening the overlap.
+        newestRect.mockReturnValueOnce(box(20, 4.75, 120));
+        rect.mockReturnValueOnce(box(80.25, 54.25, 100));
+        advanceFrame();
+        expect(gap).toHaveStyle({
+          [edge]: '44px',
+          height: '11px',
+          left: '80.25px',
+          width: '59.75px',
+        });
+
+        // Scrub a paused transition, then reverse it before the old cancel arrives.
+        rect.mockReturnValue(box(150, 60, 100));
+        advanceFrame();
+        expect(gap).toHaveStyle({ width: '0px' });
+        rect.mockReturnValue(box(80, 39, 100));
+        advanceFrame();
+        expect(gap).toHaveStyle({ height: '0px' });
+        animation.playState = 'idle';
+        animation.pending = true;
+        rect.mockReturnValue(box(80, 56, 100));
+        transition(old, edge, 'transitioncancel');
+        expect(gap).toHaveStyle({ height: '12px', width: '60px' });
+        animation.pending = false;
+        animation.playState = 'running';
+        rect.mockReturnValue(box(80, 54, 100));
+        advanceFrame();
+        expect(gap).toHaveStyle({ height: '10px' });
+        animation.playState = 'finished';
+        advanceFrame();
+        expect(gap).toHaveStyle({ [edge]: '40px', height: '8px', left: '50px', width: '80px' });
+        rect.mockClear();
+        advanceFrame();
+        expect(rect).not.toHaveBeenCalled();
+      },
+    );
+
+    it('shares one vertical frame and restores the latest static gap without getAnimations', () => {
+      vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+      vi.stubGlobal('ResizeObserver', undefined);
+      const list = (left: number, placement: 'topRight' | 'bottomRight' = 'topRight') => (
+        <NotificationList
+          placement={placement}
+          stack={{ threshold: 1 }}
+          configList={[
+            { key: 'old', title: 'Old', style: { width: 110, left }, duration: false },
+            { key: 'new', style: { width: 150, left: 0 }, duration: false },
+          ]}
+        />
+      );
+      const { container, rerender, unmount } = render(list(0));
+      const content = container.querySelector('.rc-notification-list-content');
+      const [old, newest] = content.children;
+      fireEvent.mouseEnter(old);
+      const gap = content.querySelector('.rc-notification-list-gap');
+      vi.spyOn(content, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 312, 88));
+      Object.defineProperty(content, 'clientHeight', { value: 88 });
+      vi.spyOn(newest, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 150, 40));
+      const rect = vi
+        .spyOn(old, 'getBoundingClientRect')
+        .mockReturnValue(new DOMRect(0, 61, 110, 40));
+      transition(old.firstElementChild, 'top', 'transitionstart');
+      transition(old, 'top', 'transitionrun', '::before');
+      transition(old, 'opacity', 'transitionstart');
+      expect(rect).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+      expect(gap).toHaveStyle({ height: '8px' });
+
+      transition(old, 'top', 'transitionrun');
+      expect(gap).toHaveStyle({ height: '21px' });
+      transition(old, 'top', 'transitionstart');
+      transition(newest, 'top', 'transitionstart');
+      expect(vi.getTimerCount()).toBe(1);
+      transition(newest, 'top');
+      rerender(list(80));
+      const readHeight = vi.fn(() => 40);
+      Object.defineProperty(old, 'offsetHeight', { get: readHeight });
+      rect.mockReturnValue(new DOMRect(60, 53, 110, 40));
+      advanceFrame();
+      expect(gap).toHaveStyle({ left: '60px', width: '90px', height: '13px' });
+      transition(old, 'top', 'transitioncancel');
+      expect(readHeight).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+      expect(gap).toHaveStyle({ left: '80px', width: '70px', top: '40px', height: '8px' });
+
+      transition(old, 'top', 'transitionstart');
+      expect(vi.getTimerCount()).toBe(1);
+      rerender(list(80, 'bottomRight'));
+      expect(vi.getTimerCount()).toBe(0);
+      expect(gap).toHaveStyle({ bottom: '40px', height: '8px' });
+      rerender(list(80));
+      expect(vi.getTimerCount()).toBe(0);
+      transition(old, 'top', 'transitionstart');
+      expect(vi.getTimerCount()).toBe(1);
+      fireEvent.mouseLeave(content);
+      expect(vi.getTimerCount()).toBe(0);
+      fireEvent.mouseEnter(content);
+      expect(vi.getTimerCount()).toBe(0);
+      transition(old, 'top', 'transitionstart');
+      expect(vi.getTimerCount()).toBe(1);
+      unmount();
+      transition(old, 'top', 'transitionrun');
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
     function mockResizeObserver() {
       const observed = new Set<Element>();
       const observe = vi.fn((node: Element) => observed.add(node));
