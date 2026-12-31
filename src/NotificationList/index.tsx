@@ -145,25 +145,44 @@ const NotificationListItem: React.FC<NotificationListItemProps> = (props) => {
 
   useLayoutEffect(() => () => setNodeSize(strKey, null), [setNodeSize, strKey]);
 
-  // ResizeObserver misses position-only transitions, and the config update
-  // measures the notice before its inset has finished changing.
+  // ResizeObserver misses position-only changes. Share one frame per notice
+  // while horizontal insets transition so the gap follows the visible overlap.
   useLayoutEffect(() => {
     const node = itemRef.current;
     if (!expanded || leaving || !node) return;
 
+    const active = new Set<string>();
+    let frame: number;
+    const onFrame = () => {
+      frame = requestAnimationFrame(onFrame);
+      setNodeSize(strKey, node);
+    };
+
     const onTransition = (event: TransitionEvent) => {
+      const { propertyName } = event;
       if (
-        event.target === node &&
-        !event.pseudoElement &&
-        ['left', 'right', 'inset-inline-start', 'inset-inline-end'].includes(event.propertyName)
+        event.target !== node ||
+        event.pseudoElement ||
+        !['left', 'right', 'inset-inline-start', 'inset-inline-end'].includes(propertyName)
       ) {
+        return;
+      }
+
+      if (event.type === 'transitionstart') {
+        if (!active.size) frame = requestAnimationFrame(onFrame);
+        active.add(propertyName);
+      } else {
+        if (active.delete(propertyName) && !active.size) cancelAnimationFrame(frame);
         setNodeSize(strKey, node);
       }
     };
 
+    node.addEventListener('transitionstart', onTransition);
     node.addEventListener('transitionend', onTransition);
     node.addEventListener('transitioncancel', onTransition);
     return () => {
+      if (active.size) cancelAnimationFrame(frame);
+      node.removeEventListener('transitionstart', onTransition);
       node.removeEventListener('transitionend', onTransition);
       node.removeEventListener('transitioncancel', onTransition);
     };

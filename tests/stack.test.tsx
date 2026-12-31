@@ -43,6 +43,7 @@ describe('stack', () => {
     });
 
     afterEach(() => {
+      vi.useRealTimers();
       vi.restoreAllMocks();
       vi.unstubAllGlobals();
     });
@@ -119,8 +120,19 @@ describe('stack', () => {
       expect(gaps()).toHaveLength(0);
     });
 
-    function transition(node: Element, propertyName: string, type = 'transitionend') {
-      fireEvent(node, new TransitionEvent(type, { bubbles: true, propertyName }));
+    function transition(
+      node: Element,
+      propertyName: string,
+      type = 'transitionend',
+      pseudoElement = '',
+    ) {
+      fireEvent(node, new TransitionEvent(type, { bubbles: true, propertyName, pseudoElement }));
+    }
+
+    function advanceFrame() {
+      act(() => {
+        vi.advanceTimersToNextFrame();
+      });
     }
 
     function mockResizeObserver() {
@@ -196,7 +208,50 @@ describe('stack', () => {
       },
     );
 
+    it.each(['top', 'bottom'] as const)('tracks the %s gap while an inset reverses', (edge) => {
+      vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+      const list = (left: number) => (
+        <NotificationList
+          placement={edge}
+          stack={{ threshold: 1 }}
+          configList={[
+            { key: 'moving', style: { width: 110, left }, duration: false },
+            { key: 'fixed', style: { width: 150, left: 0 }, duration: false },
+          ]}
+        />
+      );
+      const { container, rerender } = render(list(0));
+      const notice = container.querySelector('.rc-notification-notice');
+      const gap = () => container.querySelector('.rc-notification-list-gap');
+      const offsetLeft = vi.fn(() => 0);
+      Object.defineProperty(notice, 'offsetLeft', { get: offsetLeft });
+      fireEvent.mouseEnter(notice);
+      expect(gap()).toHaveStyle({ left: '0px', width: '110px', height: '8px' });
+
+      rerender(list(90));
+      transition(notice, 'left', 'transitionstart');
+      offsetLeft.mockReturnValue(60);
+      advanceFrame();
+      expect(gap()).toHaveStyle({ left: '60px', width: '90px' });
+      offsetLeft.mockReturnValue(85);
+      advanceFrame();
+      expect(gap()).toHaveStyle({ left: '85px', width: '65px' });
+
+      rerender(list(0));
+      transition(notice, 'left', 'transitioncancel');
+      expect(vi.getTimerCount()).toBe(0);
+      transition(notice, 'left', 'transitionstart');
+      offsetLeft.mockReturnValue(30);
+      advanceFrame();
+      expect(gap()).toHaveStyle({ left: '30px', width: '110px' });
+      offsetLeft.mockReturnValue(0);
+      transition(notice, 'left');
+      expect(gap()).toHaveStyle({ left: '0px', width: '110px' });
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
     it('measures only the expanded notice itself and releases replaced nodes', () => {
+      vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
       const { observed } = mockResizeObserver();
       const list = (key: string) => (
         <NotificationList
@@ -215,6 +270,10 @@ describe('stack', () => {
       Object.defineProperty(first, 'offsetHeight', { get: readHeight });
       fireEvent.mouseEnter(content);
       readHeight.mockClear();
+      transition(first.firstElementChild, 'right', 'transitionstart');
+      transition(first, 'right', 'transitionstart', '::before');
+      transition(first, 'top', 'transitionstart');
+      expect(vi.getTimerCount()).toBe(0);
       transition(first.firstElementChild, 'right');
       transition(first, 'top');
       transition(first, 'transform', 'transitioncancel');
@@ -222,7 +281,21 @@ describe('stack', () => {
       transition(first, 'right');
       expect(readHeight).toHaveBeenCalledTimes(1);
 
+      transition(first, 'right', 'transitionstart');
+      transition(first, 'inset-inline-start', 'transitionstart');
+      expect(vi.getTimerCount()).toBe(1);
+      transition(first, 'right');
+      transition(first, 'inset-inline-start', 'transitioncancel', '::after');
+      readHeight.mockClear();
+      advanceFrame();
+      expect(readHeight).toHaveBeenCalledTimes(1);
+      expect(vi.getTimerCount()).toBe(1);
+      transition(first, 'inset-inline-start', 'transitioncancel');
+      expect(vi.getTimerCount()).toBe(0);
+
+      transition(first, 'right', 'transitionstart');
       rerender(list('replacement'));
+      expect(vi.getTimerCount()).toBe(0);
       const replacement = content.querySelector('.rc-notification-notice');
       expect(replacement).not.toBe(first);
       expect(observed.has(first)).toBe(false);
@@ -234,12 +307,20 @@ describe('stack', () => {
       transition(replacement, 'right', 'transitioncancel');
       expect(readHeight).toHaveBeenCalledTimes(1);
 
+      transition(replacement, 'inset-inline-end', 'transitionstart');
+      expect(vi.getTimerCount()).toBe(1);
       fireEvent.mouseLeave(content);
+      transition(replacement, 'left', 'transitionstart');
+      expect(vi.getTimerCount()).toBe(0);
       readHeight.mockClear();
       transition(replacement, 'right');
       expect(readHeight).not.toHaveBeenCalled();
       fireEvent.mouseEnter(content);
+      transition(replacement, 'right', 'transitionstart');
+      expect(vi.getTimerCount()).toBe(1);
       unmount();
+      transition(replacement, 'left', 'transitionstart');
+      expect(vi.getTimerCount()).toBe(0);
       readHeight.mockClear();
       transition(replacement, 'right', 'transitioncancel');
       expect(readHeight).not.toHaveBeenCalled();
