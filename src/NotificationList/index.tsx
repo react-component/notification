@@ -105,6 +105,7 @@ interface NotificationListItemProps {
   stackInThreshold: boolean;
   listHovering: boolean;
   stackEnabled: boolean;
+  expanded: boolean;
   pauseOnHover?: boolean;
   setNodeSize: (key: string, node: HTMLDivElement | null) => void;
   onNoticeClose?: (key: React.Key) => void;
@@ -122,6 +123,7 @@ const NotificationListItem: React.FC<NotificationListItemProps> = (props) => {
     nodeRef,
     listHovering,
     stackEnabled,
+    expanded,
     pauseOnHover,
     setNodeSize,
     onNoticeClose,
@@ -142,6 +144,30 @@ const NotificationListItem: React.FC<NotificationListItemProps> = (props) => {
   }, [config, setNodeSize, strKey]);
 
   useLayoutEffect(() => () => setNodeSize(strKey, null), [setNodeSize, strKey]);
+
+  // ResizeObserver misses position-only transitions, and the config update
+  // measures the notice before its inset has finished changing.
+  useLayoutEffect(() => {
+    const node = itemRef.current;
+    if (!expanded || leaving || !node) return;
+
+    const onTransition = (event: TransitionEvent) => {
+      if (
+        event.target === node &&
+        !event.pseudoElement &&
+        ['left', 'right', 'inset-inline-start', 'inset-inline-end'].includes(event.propertyName)
+      ) {
+        setNodeSize(strKey, node);
+      }
+    };
+
+    node.addEventListener('transitionend', onTransition);
+    node.addEventListener('transitioncancel', onTransition);
+    return () => {
+      node.removeEventListener('transitionend', onTransition);
+      node.removeEventListener('transitioncancel', onTransition);
+    };
+  }, [expanded, leaving, setNodeSize, strKey]);
 
   return (
     <Notification
@@ -305,6 +331,7 @@ const NotificationList: React.FC<NotificationListProps> = (props) => {
                 stackInThreshold={stackInThreshold}
                 listHovering={listHovering}
                 stackEnabled={stackEnabled}
+                expanded={expanded}
                 pauseOnHover={pauseOnHover}
                 setNodeSize={setNodeSize}
                 onNoticeClose={onNoticeClose}

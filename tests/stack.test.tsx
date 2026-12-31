@@ -1,7 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import less from 'less';
 import { NotificationList, useNotification } from '../src';
-import { act, fireEvent, render } from '@testing-library/react';
+import useSizes from '../src/hooks/useListPosition/useSizes';
+import { act, fireEvent, render, renderHook } from '@testing-library/react';
 import React from 'react';
 
 import '../assets/index.less';
@@ -118,6 +119,171 @@ describe('stack', () => {
       expect(gaps()).toHaveLength(0);
     });
 
+    function transition(node: Element, propertyName: string, type = 'transitionend') {
+      fireEvent(node, new TransitionEvent(type, { bubbles: true, propertyName }));
+    }
+
+    function mockResizeObserver() {
+      const observed = new Set<Element>();
+      const observe = vi.fn((node: Element) => observed.add(node));
+      const unobserve = vi.fn((node: Element) => observed.delete(node));
+      const disconnect = vi.fn(() => observed.clear());
+      let resize: () => void;
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(callback: () => void) {
+            resize = callback;
+          }
+          observe = observe;
+          unobserve = unobserve;
+          disconnect = disconnect;
+        },
+      );
+      return { observed, observe, unobserve, disconnect, resize: () => resize() };
+    }
+
+    it.each(['topLeft', 'bottomLeft'] as const)(
+      'updates the %s gap after a same-key inset transition without resizing',
+      (placement) => {
+        vi.stubGlobal('ResizeObserver', undefined);
+        const onTransitionEnd = vi.fn();
+        const onTransitionCancel = vi.fn();
+        const list = (left: number) => (
+          <NotificationList
+            placement={placement}
+            stack
+            configList={[
+              {
+                key: 'moving',
+                style: { width: 110, left },
+                duration: false,
+                props: { onTransitionEnd, onTransitionCancel },
+              },
+              { key: 'fixed', style: { width: 150, left: 0 }, duration: false },
+            ]}
+          />
+        );
+        const { container, rerender } = render(list(0));
+        const notice = container.querySelector('.rc-notification-notice');
+        const gap = () => container.querySelector('.rc-notification-list-gap');
+        expect(gap()).toHaveStyle({ left: '0px', width: '110px' });
+
+        // The layout effect still sees the previous position as the transition starts.
+        const offsetLeft = vi.fn(() => 0);
+        Object.defineProperty(notice, 'offsetLeft', { get: offsetLeft });
+        rerender(list(90));
+        offsetLeft.mockReturnValue(90);
+        transition(notice, 'left');
+        expect(gap()).toHaveStyle({ left: '90px', width: '60px' });
+
+        rerender(list(190));
+        offsetLeft.mockReturnValue(190);
+        transition(notice, 'left');
+        expect(gap()).toBeNull();
+
+        rerender(list(40));
+        offsetLeft.mockReturnValue(40);
+        transition(notice, 'left');
+        expect(gap()).toHaveStyle({ left: '40px', width: '110px' });
+
+        rerender(list(190));
+        offsetLeft.mockReturnValue(80);
+        transition(notice, 'left', 'transitioncancel');
+        expect(gap()).toHaveStyle({ left: '80px', width: '70px' });
+        expect(onTransitionEnd).toHaveBeenCalledTimes(3);
+        expect(onTransitionCancel).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it('measures only the expanded notice itself and releases replaced nodes', () => {
+      const { observed } = mockResizeObserver();
+      const list = (key: string) => (
+        <NotificationList
+          placement="topRight"
+          stack={{ threshold: 1 }}
+          configList={[
+            { key, title: 'Moving', style: { width: 110 }, duration: false },
+            { key: 'fixed', style: { width: 150 }, duration: false },
+          ]}
+        />
+      );
+      const { container, rerender, unmount } = render(list('first'));
+      const content = container.querySelector('.rc-notification-list-content');
+      const first = content.querySelector('.rc-notification-notice');
+      const readHeight = vi.fn(() => 40);
+      Object.defineProperty(first, 'offsetHeight', { get: readHeight });
+      fireEvent.mouseEnter(content);
+      readHeight.mockClear();
+      transition(first.firstElementChild, 'right');
+      transition(first, 'top');
+      transition(first, 'transform', 'transitioncancel');
+      expect(readHeight).not.toHaveBeenCalled();
+      transition(first, 'right');
+      expect(readHeight).toHaveBeenCalledTimes(1);
+
+      rerender(list('replacement'));
+      const replacement = content.querySelector('.rc-notification-notice');
+      expect(replacement).not.toBe(first);
+      expect(observed.has(first)).toBe(false);
+      expect(observed.has(replacement)).toBe(true);
+      Object.defineProperty(replacement, 'offsetHeight', { get: readHeight });
+      readHeight.mockClear();
+      transition(first, 'right');
+      expect(readHeight).not.toHaveBeenCalled();
+      transition(replacement, 'right', 'transitioncancel');
+      expect(readHeight).toHaveBeenCalledTimes(1);
+
+      fireEvent.mouseLeave(content);
+      readHeight.mockClear();
+      transition(replacement, 'right');
+      expect(readHeight).not.toHaveBeenCalled();
+      fireEvent.mouseEnter(content);
+      unmount();
+      readHeight.mockClear();
+      transition(replacement, 'right', 'transitioncancel');
+      expect(readHeight).not.toHaveBeenCalled();
+      expect(observed.size).toBe(0);
+    });
+
+    it('keeps the same size map and observer when a mounted key is cleared twice', () => {
+      const { observed, observe, unobserve, disconnect } = mockResizeObserver();
+      const { result, unmount } = renderHook(() => useSizes(true));
+      const [, setNodeSize] = result.current;
+      const firstRef = (node: HTMLDivElement | null) => setNodeSize('first', node);
+      const secondRef = (node: HTMLDivElement | null) => setNodeSize('second', node);
+      const cards = render(
+        <>
+          <div key="first" ref={firstRef} style={{ width: 110 }} />
+          <div key="second" ref={secondRef} style={{ width: 150 }} />
+        </>,
+      );
+      const [first, second] = cards.container.children;
+      expect(observe).toHaveBeenCalledTimes(3);
+      expect(result.current[0].first.width).toBe(110);
+      const remaining = result.current[0].second;
+      expect(remaining.width).toBe(150);
+
+      cards.rerender(<div key="second" ref={secondRef} style={{ width: 150 }} />);
+      const afterRemoval = result.current[0];
+      expect(afterRemoval).toEqual({ second: remaining });
+      act(() => firstRef(null));
+      expect(result.current[0]).toBe(afterRemoval);
+      expect(result.current[0].second).toBe(remaining);
+      expect(observed).toEqual(new Set([cards.container, second]));
+      expect(unobserve).toHaveBeenCalledTimes(1);
+      expect(unobserve).toHaveBeenCalledWith(first);
+      expect(disconnect).not.toHaveBeenCalled();
+
+      cards.unmount();
+      expect(result.current[0]).toEqual({});
+      unmount();
+      expect(observed.size).toBe(0);
+      expect(unobserve).toHaveBeenCalledTimes(2);
+      expect(unobserve).toHaveBeenLastCalledWith(second);
+      expect(disconnect).toHaveBeenCalledTimes(1);
+    });
+
     it('keeps gap elements out of the layout without matching stack styles', () => {
       const { container } = render(
         <NotificationList
@@ -132,19 +298,7 @@ describe('stack', () => {
     });
 
     it('tracks percentage widths and releases the observer when unmounted', () => {
-      const observed = new Set<Element>();
-      let resize: () => void;
-      vi.stubGlobal(
-        'ResizeObserver',
-        class {
-          constructor(callback: () => void) {
-            resize = callback;
-          }
-          observe = (node: Element) => observed.add(node);
-          unobserve = (node: Element) => observed.delete(node);
-          disconnect = () => observed.clear();
-        },
-      );
+      const { observed, resize } = mockResizeObserver();
       const list = (stack: boolean) => (
         <NotificationList
           placement="topRight"
