@@ -70,7 +70,12 @@ export interface NotificationProps {
   onClose?: () => void;
 }
 
-const Notification = React.forwardRef<HTMLDivElement, NotificationProps>((props, ref) => {
+interface InternalNotificationProps extends NotificationProps {
+  /** The list keeps a removed notice mounted for its exit animation. */
+  leaving?: boolean;
+}
+
+const Notification = React.forwardRef<HTMLDivElement, InternalNotificationProps>((props, ref) => {
   const {
     // Style
     prefixCls,
@@ -97,6 +102,7 @@ const Notification = React.forwardRef<HTMLDivElement, NotificationProps>((props,
     showProgress,
     times,
     hovering: forcedHovering,
+    leaving,
     pauseOnHover = true,
 
     // Function
@@ -285,6 +291,7 @@ const Notification = React.forwardRef<HTMLDivElement, NotificationProps>((props,
           aria-label="Close"
           {...closeBtnAriaProps}
           style={styles?.close}
+          disabled={leaving}
           onClick={onInternalCloseClick}
         >
           {closableConfig.closeIcon}
