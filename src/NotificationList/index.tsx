@@ -156,6 +156,7 @@ const NotificationListItem: React.FC<NotificationListItemProps> = (props) => {
         ...components,
         ...config.components,
       }}
+      leaving={leaving}
       hovering={leaving || (stackEnabled && listHovering)}
       pauseOnHover={leaving || (config.pauseOnHover ?? pauseOnHover)}
       onClose={() => {
