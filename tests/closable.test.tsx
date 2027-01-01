@@ -22,6 +22,130 @@ describe('closable attributes', () => {
     return { ...render(<Demo />), instance };
   }
 
+  it('does not close a second time during leave motion', () => {
+    const onClose = vi.fn();
+    const onButtonClose = vi.fn();
+    const { instance, getByRole } = renderDemo({
+      motion: { motionName: 'fade', motionAppear: false, motionDeadline: 1000 },
+    });
+
+    act(() => {
+      instance.open({
+        key: 'notice',
+        duration: 0.1,
+        pauseOnHover: false,
+        description: 'Notice',
+        closable: { onClose: onButtonClose },
+        onClose,
+      });
+    });
+    fireEvent.click(getByRole('button'));
+    act(() => {
+      vi.advanceTimersByTime(200);
+    });
+    expect(document.querySelector('.rc-notification-notice')).not.toBeNull();
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onButtonClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives a same-key notice a full duration when reopened during leave', async () => {
+    const onClose = vi.fn();
+    const { instance, getByText, queryByText } = renderDemo({
+      motion: { motionName: 'fade', motionAppear: false, motionDeadline: 2000 },
+    });
+    const notice = { key: 'same', duration: 1, onClose };
+    act(() => instance.open({ ...notice, description: 'First' }));
+    act(() => {
+      vi.advanceTimersByTime(600);
+    });
+    act(() => instance.close(notice.key));
+    act(() => {
+      vi.advanceTimersByTime(100);
+    });
+    expect(getByText('First')).toBeInTheDocument();
+
+    act(() => instance.open({ ...notice, description: 'Reopened' }));
+    act(() => {
+      vi.advanceTimersByTime(999);
+    });
+    expect(getByText('Reopened')).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    act(() => {
+      vi.advanceTimersByTime(50);
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    // Let React commit the leave motion before its deadline.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    act(() => {
+      vi.advanceTimersByTime(2100);
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(queryByText('Reopened')).toBeNull();
+  });
+
+  it('ignores repeat closes during leave and re-enables a reopened notice', () => {
+    const onClose = vi.fn();
+    const onButtonClose = vi.fn();
+    const { instance, getByRole } = renderDemo({
+      motion: { motionName: 'fade', motionAppear: false, motionDeadline: 1000 },
+    });
+    const config = { key: 'notice', duration: 0, closable: { onClose: onButtonClose }, onClose };
+    act(() => instance.open(config));
+    const button = getByRole('button');
+    fireEvent.click(button);
+    expect(button).toBeInTheDocument();
+    fireEvent.click(button);
+    expect(onButtonClose).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(button).toBeDisabled();
+
+    act(() => instance.open(config));
+    expect(getByRole('button')).toBeEnabled();
+    fireEvent.click(getByRole('button'));
+    expect(onButtonClose).toHaveBeenCalledTimes(2);
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not let a leaving close button dismiss a same-key replacement', async () => {
+    const { instance, getByRole, getByText } = renderDemo({
+      motion: { motionName: 'fade', motionAppear: false, motionDeadline: 1000 },
+    });
+    const config = { key: 'same', duration: 0, closable: true };
+    act(() => instance.open({ ...config, description: 'Old' }));
+    const oldButton = getByRole('button');
+    act(() => instance.open({ ...config, description: 'New', placement: 'bottomLeft' }));
+    expect(oldButton).toBeInTheDocument();
+    fireEvent.click(oldButton);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    act(() => {
+      vi.advanceTimersByTime(1100);
+    });
+    expect(oldButton).not.toBeInTheDocument();
+    expect(getByText('New')).toBeInTheDocument();
+  });
+
+  it('keeps a replacement in another placement when the old timer expires', () => {
+    const onClose = vi.fn();
+    const { instance, getByText } = renderDemo({
+      motion: { motionName: 'fade', motionAppear: false, motionDeadline: 1000 },
+    });
+    act(() => {
+      instance.open({ key: 'same', description: 'Old', duration: 0.1, onClose });
+    });
+    act(() => {
+      instance.open({ key: 'same', description: 'New', placement: 'bottomLeft', duration: 0 });
+    });
+    act(() => {
+      vi.advanceTimersByTime(200);
+    });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(getByText('New')).toBeInTheDocument();
+  });
+
   it.each(['root', 'notice'])('forwards %s closable attributes to the close button', (source) => {
     const closableOnClose = vi.fn();
     const onClose = vi.fn();

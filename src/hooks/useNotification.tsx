@@ -10,7 +10,7 @@ const defaultGetContainer = () => document.body;
 type OptionalConfig = Partial<NotificationListConfig>;
 type SharedConfig = Pick<
   NotificationListConfig,
-  'placement' | 'closable' | 'duration' | 'showProgress'
+  'placement' | 'closable' | 'duration' | 'showProgress' | 'pauseOnFocus'
 >;
 
 export interface NotificationConfig extends Omit<NotificationsProps, 'container'> {
@@ -22,6 +22,7 @@ export interface NotificationConfig extends Omit<NotificationsProps, 'container'
   closable?: NotificationListConfig['closable'];
   duration?: number | false | null;
   showProgress?: NotificationListConfig['showProgress'];
+  pauseOnFocus?: NotificationListConfig['pauseOnFocus'];
 }
 
 export interface NotificationAPI {
@@ -83,6 +84,7 @@ export default function useNotification(
     closable,
     duration,
     showProgress,
+    pauseOnFocus,
     pauseOnHover,
     classNames,
     styles,
@@ -99,17 +101,29 @@ export default function useNotification(
     closable,
     duration,
     showProgress,
+    pauseOnFocus,
   };
 
   // ========================= Holder =========================
   const [container, setContainer] = React.useState<HTMLElement | ShadowRoot>();
   const notificationsRef = React.useRef<NotificationsRef | null>(null);
+  const [holderVersion, setHolderVersion] = React.useState(0);
+  const attachHolder = React.useCallback((holder: NotificationsRef | null) => {
+    notificationsRef.current = holder;
+    if (holder) {
+      setHolderVersion((version) => version + 1);
+    }
+  }, []);
   const [taskQueue, setTaskQueue] = React.useState<Task[]>([]);
+  const [flushed] = React.useState(() => new WeakSet<Task>());
+  const enqueue = React.useCallback((task: Task) => {
+    setTaskQueue((queue) => [...queue, task]);
+  }, []);
 
   const contextHolder = (
     <Notifications
       container={container}
-      ref={notificationsRef}
+      ref={attachHolder}
       prefixCls={prefixCls}
       motion={motion}
       maxCount={maxCount}
@@ -134,20 +148,20 @@ export default function useNotification(
       uniqueKey += 1;
     }
 
-    setTaskQueue((queue) => [...queue, { type: 'open', config: mergedConfig }]);
+    enqueue({ type: 'open', config: mergedConfig });
   });
 
   const api = React.useMemo<NotificationAPI>(
     () => ({
       open,
       close: (key) => {
-        setTaskQueue((queue) => [...queue, { type: 'close', key }]);
+        enqueue({ type: 'close', key });
       },
       destroy: () => {
-        setTaskQueue((queue) => [...queue, { type: 'destroy' }]);
+        enqueue({ type: 'destroy' });
       },
     }),
-    [],
+    [enqueue],
   );
 
   // ======================== Effect =========================
@@ -158,18 +172,22 @@ export default function useNotification(
   });
 
   React.useEffect(() => {
-    // Flush task when node ready
-    if (notificationsRef.current && taskQueue.length) {
+    // Flush queued tasks when the holder attaches, even if it mounts later.
+    const notifications = notificationsRef.current;
+    if (notifications && taskQueue.length) {
       taskQueue.forEach((task) => {
+        // React 18 can reattach the holder before the queue cleanup commits.
+        if (flushed.has(task)) return;
+        flushed.add(task);
         switch (task.type) {
           case 'open':
-            notificationsRef.current?.open(task.config);
+            notifications.open(task.config);
             break;
           case 'close':
-            notificationsRef.current?.close(task.key);
+            notifications.close(task.key);
             break;
           case 'destroy':
-            notificationsRef.current?.destroy();
+            notifications.destroy();
             break;
         }
       });
@@ -180,7 +198,7 @@ export default function useNotification(
         return targetTaskQueue.length === originQueue.length ? originQueue : targetTaskQueue;
       });
     }
-  }, [taskQueue]);
+  }, [flushed, holderVersion, taskQueue]);
 
   // ======================== Return =========================
   return [api, contextHolder];

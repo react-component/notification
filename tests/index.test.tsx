@@ -366,6 +366,131 @@ describe('Notification.Basic', () => {
     expect(document.querySelectorAll('.freeze')).toHaveLength(0);
   });
 
+  it('continues auto-close while an action is focused by default', () => {
+    const onClose = vi.fn();
+    const { instance, getByRole } = renderDemo({ duration: 1 });
+    act(() => instance.open({ actions: <button>Details</button>, onClose }));
+
+    const action = getByRole('button', { name: 'Details' });
+    act(() => step(400));
+    act(() => action.focus());
+    expect(document.activeElement).toBe(action);
+
+    act(() => step(500));
+    expect(onClose).not.toHaveBeenCalled();
+    act(() => step(200));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('pauses across focused actions until hover and focus both end', () => {
+    const onClose = vi.fn();
+    const onFocus = vi.fn();
+    const onBlur = vi.fn();
+    const { instance } = renderDemo({ duration: 1, pauseOnFocus: true });
+    act(() => {
+      instance.open({
+        actions: (
+          <>
+            <button>First</button>
+            <button>Next</button>
+          </>
+        ),
+        onClose,
+        props: { onFocus, onBlur },
+      });
+    });
+    const notice = document.querySelector('.rc-notification-notice');
+    const [first, next] = Array.from(notice.querySelectorAll('button'));
+    act(() => step(400));
+    act(() => first.focus());
+    fireEvent.mouseEnter(notice);
+    fireEvent.mouseLeave(notice);
+    act(() => step(1500));
+    expect(onClose).not.toHaveBeenCalled();
+    act(() => next.focus());
+    act(() => step(1500));
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.mouseEnter(notice);
+    act(() => next.blur());
+    act(() => step(1500));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(onFocus).toHaveBeenCalledTimes(2);
+    expect(onBlur).toHaveBeenCalledTimes(2);
+    fireEvent.mouseLeave(notice);
+    act(() => step(500));
+    expect(onClose).not.toHaveBeenCalled();
+    act(() => step(200));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays paused when mouse leave transfers focus to an action in the same event', () => {
+    const action = React.createRef<HTMLButtonElement>();
+    const onClose = vi.fn();
+    const { instance } = renderDemo({ duration: 1, pauseOnFocus: true });
+    act(() => {
+      instance.open({
+        actions: <button ref={action}>Details</button>,
+        onMouseLeave: () => action.current?.focus(),
+        onClose,
+      });
+    });
+
+    const notice = document.querySelector('.rc-notification-notice');
+    act(() => step(400));
+    fireEvent.mouseEnter(notice);
+    fireEvent.mouseLeave(notice);
+    expect(document.activeElement).toBe(action.current);
+    act(() => step(1500));
+    expect(onClose).not.toHaveBeenCalled();
+
+    act(() => action.current.blur());
+    act(() => step(500));
+    expect(onClose).not.toHaveBeenCalled();
+    act(() => step(200));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('resumes when a same-key update removes the focused action', async () => {
+    const onClose = vi.fn();
+    const { instance } = renderDemo({ duration: 1, pauseOnHover: false });
+    const config = { key: 'job', onClose, pauseOnFocus: true };
+    act(() => instance.open({ ...config, actions: <button>Cancel</button> }));
+    act(() => document.querySelector<HTMLButtonElement>('.rc-notification-notice button').focus());
+    act(() => step(1500));
+    expect(onClose).not.toHaveBeenCalled();
+    await act(async () => {
+      instance.open({ ...config, description: 'Complete' });
+    });
+    act(() => step(1100));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('resumes when an action removes itself without updating the notice', async () => {
+    const onClose = vi.fn();
+    const Action = () => {
+      const [visible, setVisible] = React.useState(true);
+      return visible ? <button onClick={() => setVisible(false)}>Done</button> : null;
+    };
+    const { instance } = renderDemo({ duration: 1, pauseOnFocus: true });
+    act(() => instance.open({ actions: <Action />, onClose }));
+    const action = document.querySelector<HTMLButtonElement>('.rc-notification-notice button');
+    act(() => action.focus());
+    await act(async () => {
+      fireEvent.click(action);
+    });
+    act(() => step(1100));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets one notice opt out of the default focus pause', () => {
+    const onClose = vi.fn();
+    const { instance } = renderDemo({ duration: 1, pauseOnFocus: true });
+    act(() => instance.open({ pauseOnFocus: false, actions: <button>Details</button>, onClose }));
+    act(() => document.querySelector<HTMLButtonElement>('.rc-notification-notice button').focus());
+    act(() => step(1100));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it('continue timing after hover', () => {
     const { instance } = renderDemo({
       duration: 1,
@@ -1111,6 +1236,31 @@ describe('Notification.Basic', () => {
     expect(document.querySelector('.rc-notification-list')).toHaveClass('root-list');
     expectContentStyle('.rc-notification-list-content', 'little');
     expect(document.querySelector('.rc-notification-list-content')).toHaveClass('bamboo');
+  });
+
+  it('remeasures a notice when its content changes under the same key', () => {
+    const height = vi
+      .spyOn(HTMLElement.prototype, 'offsetHeight', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        return this.textContent === 'longer' ? 40 : 20;
+      });
+    try {
+      const { instance } = renderDemo();
+      act(() => {
+        instance.open({ key: 'first', description: 'first', duration: false });
+        instance.open({ key: 'second', description: 'short', duration: false });
+      });
+      const list = document.querySelector('.rc-notification-list-content');
+      expect(list).toHaveStyle({ height: '40px' });
+
+      act(() => {
+        instance.open({ key: 'second', description: 'longer', duration: false });
+      });
+      expect(list).toHaveStyle({ height: '60px' });
+      expect(list.firstElementChild).toHaveStyle({ '--notification-y': '40px' });
+    } finally {
+      height.mockRestore();
+    }
   });
 
   it('should expose top notice size on listContent', () => {
