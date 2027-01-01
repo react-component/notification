@@ -4,6 +4,7 @@ import useNoticeTimer from './hooks/useNoticeTimer';
 import {
   isNonNullable,
   isReactRenderable,
+  omit,
   useComposeRef,
   useEvent,
   useLayoutEffect,
@@ -279,10 +280,15 @@ const Notification = React.forwardRef<HTMLDivElement, InternalNotificationProps>
   ) : null;
 
   // ========================= Render =========================
+  // A later spread replaces a value without moving its key. Keep overridden
+  // shorthands in their original layer so they follow lower-priority longhands.
+  const baseStyle = rootProps?.style;
   const mergedStyle: React.CSSProperties & {
     '--notification-index'?: number;
     '--notification-y'?: string;
   } = {
+    ...(baseStyle &&
+      omit(baseStyle, Object.keys({ ...styles?.root, ...style }) as (keyof React.CSSProperties)[])),
     '--notification-index': mergedNotificationIndex,
     ...styles?.root,
     ...style,
@@ -301,7 +307,7 @@ const Notification = React.forwardRef<HTMLDivElement, InternalNotificationProps>
       role={mergedRole}
       data-notification-index={mergedNotificationIndex}
       // Styles
-      className={clsx(noticePrefixCls, className, classNames?.root, {
+      className={clsx(noticePrefixCls, rootProps?.className, className, classNames?.root, {
         [`${noticePrefixCls}-closable`]: mergedClosable,
         [`${noticePrefixCls}-stack-in-threshold`]: stackInThreshold,
       })}
