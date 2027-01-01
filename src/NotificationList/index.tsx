@@ -90,6 +90,18 @@ function getIndex(keys: { key: React.Key }[], key: React.Key): number | undefine
   return keys.length - index - 1;
 }
 
+function hasVerticalTransition(node: HTMLElement, properties: string[]) {
+  return node.getAnimations?.().some((animation) => {
+    const effect = animation.effect as KeyframeEffect;
+    return (
+      properties.includes((animation as CSSTransition).transitionProperty) &&
+      !effect?.pseudoElement &&
+      (!effect?.target || effect.target === node) &&
+      (animation.pending || ['running', 'paused', 'pending'].includes(animation.playState))
+    );
+  });
+}
+
 interface NotificationListItemProps {
   config: NotificationListConfig;
   components?: ComponentsType;
@@ -105,6 +117,7 @@ interface NotificationListItemProps {
   stackInThreshold: boolean;
   listHovering: boolean;
   stackEnabled: boolean;
+  expanded: boolean;
   pauseOnHover?: boolean;
   setNodeSize: (key: string, node: HTMLDivElement | null) => void;
   onNoticeClose?: (key: React.Key) => void;
@@ -122,6 +135,7 @@ const NotificationListItem: React.FC<NotificationListItemProps> = (props) => {
     nodeRef,
     listHovering,
     stackEnabled,
+    expanded,
     pauseOnHover,
     setNodeSize,
     onNoticeClose,
@@ -142,6 +156,49 @@ const NotificationListItem: React.FC<NotificationListItemProps> = (props) => {
   }, [config, setNodeSize, strKey]);
 
   useLayoutEffect(() => () => setNodeSize(strKey, null), [setNodeSize, strKey]);
+
+  // ResizeObserver misses position-only changes. Share one frame per notice
+  // while horizontal insets transition so the gap follows the visible overlap.
+  useLayoutEffect(() => {
+    const node = itemRef.current;
+    if (!expanded || leaving || !node) return;
+
+    const active = new Set<string>();
+    let frame: number;
+    const onFrame = () => {
+      frame = requestAnimationFrame(onFrame);
+      setNodeSize(strKey, node);
+    };
+
+    const onTransition = (event: TransitionEvent) => {
+      const { propertyName } = event;
+      if (
+        event.target !== node ||
+        event.pseudoElement ||
+        !['left', 'right', 'inset-inline-start', 'inset-inline-end'].includes(propertyName)
+      ) {
+        return;
+      }
+
+      if (event.type === 'transitionstart') {
+        if (!active.size) frame = requestAnimationFrame(onFrame);
+        active.add(propertyName);
+      } else {
+        if (active.delete(propertyName) && !active.size) cancelAnimationFrame(frame);
+        setNodeSize(strKey, node);
+      }
+    };
+
+    node.addEventListener('transitionstart', onTransition);
+    node.addEventListener('transitionend', onTransition);
+    node.addEventListener('transitioncancel', onTransition);
+    return () => {
+      if (active.size) cancelAnimationFrame(frame);
+      node.removeEventListener('transitionstart', onTransition);
+      node.removeEventListener('transitionend', onTransition);
+      node.removeEventListener('transitioncancel', onTransition);
+    };
+  }, [expanded, leaving, setNodeSize, strKey]);
 
   return (
     <Notification
@@ -218,9 +275,151 @@ const NotificationList: React.FC<NotificationListProps> = (props) => {
   // ====================== List Measure ======================
   const [gap, setGap] = React.useState(0);
   const contentRef = React.useRef<HTMLDivElement>(null);
-  const [notificationPosition, setNodeSize, totalHeight, topNoticeHeight, topNoticeWidth] =
-    useListPosition(configList, stackPosition, gap);
+  const [
+    notificationPosition,
+    setNodeSize,
+    totalHeight,
+    topNoticeHeight,
+    topNoticeWidth,
+    gaps,
+    nodesRef,
+  ] = useListPosition(configList, stackPosition, gap, expanded);
   const hasConfigList = !!configList.length;
+  const edge = placement.startsWith('bottom') ? 'bottom' : 'top';
+  const transitions = React.useRef(new Map<HTMLDivElement, Set<string>>());
+  const adjusted = React.useRef(new WeakSet<HTMLDivElement>());
+
+  // The CSS inset is the destination. During a transition only the space between
+  // the two visible cards should keep the stack hovered.
+  useLayoutEffect(() => {
+    const content = contentRef.current;
+    const fallback = transitions.current;
+    if (!content || !gaps?.length) {
+      fallback.clear();
+      return;
+    }
+
+    const properties = [edge, edge === 'top' ? 'inset-block-start' : 'inset-block-end'];
+    const notices = new Set<HTMLDivElement>();
+    const pairs = gaps.flatMap((item) => {
+      // A leaving card can retain the same notification index as a live card.
+      const older = nodesRef.current.get(item.key);
+      const newer = nodesRef.current.get(item.newerKey);
+      if (!older || !newer || !item.ref.current) return [];
+      notices.add(older);
+      notices.add(newer);
+      return [{ older, newer, item, element: item.ref.current }];
+    });
+    fallback.forEach((active, node) => {
+      if (!notices.has(node) || !properties.some((name) => active.has(name))) fallback.delete(node);
+    });
+
+    let frame: number;
+    const sync = () => {
+      // Recheck even after cancel: a reversal may already be running. Paused
+      // transitions can still be scrubbed without dispatching any more events.
+      const moving = new Set<HTMLDivElement>();
+      notices.forEach((node) => {
+        if (hasVerticalTransition(node, properties) ?? fallback.get(node)?.size) moving.add(node);
+      });
+
+      const bounds = moving.size ? content.getBoundingClientRect() : null;
+      let scaleX = 0;
+      let scaleY = 0;
+      let borderLeft = 0;
+      let edgeBorder = 0;
+      if (bounds?.width && bounds.height) {
+        // Client rects measure the border box, but absolute insets start at the padding edge.
+        const style = window.getComputedStyle(content);
+        borderLeft = parseFloat(style.borderLeftWidth) || 0;
+        const borderRight = parseFloat(style.borderRightWidth) || 0;
+        const borderTop = parseFloat(style.borderTopWidth) || 0;
+        const borderBottom = parseFloat(style.borderBottomWidth) || 0;
+        scaleX = (content.clientWidth + borderLeft + borderRight) / bounds.width;
+        scaleY = ((content.clientHeight || totalHeight) + borderTop + borderBottom) / bounds.height;
+        edgeBorder = edge === 'top' ? borderTop : borderBottom;
+      }
+
+      const rects = new Map<HTMLDivElement, DOMRect>();
+      const measure = (node: HTMLDivElement) => {
+        if (!rects.has(node)) rects.set(node, node.getBoundingClientRect());
+        return rects.get(node);
+      };
+
+      // Read shared neighbors once, before writing any styles.
+      const positions = pairs.map(({ older, newer }) => {
+        if (!scaleX || !scaleY || (!moving.has(older) && !moving.has(newer))) return null;
+        const oldRect = measure(older);
+        const newRect = measure(newer);
+        if (!oldRect.height || !newRect.height) return null;
+
+        const left = Math.max(oldRect.left, newRect.left);
+        const right = Math.min(oldRect.right, newRect.right);
+        const start =
+          (edge === 'top' ? newRect.bottom - bounds.top : bounds.bottom - newRect.top) * scaleY -
+          edgeBorder;
+        const end =
+          (edge === 'top' ? oldRect.top - bounds.top : bounds.bottom - oldRect.bottom) * scaleY -
+          edgeBorder;
+        // Round outward behind both cards so Firefox hit testing can't miss a fractional edge.
+        const offset = end > start ? Math.floor(start) : start;
+        return {
+          left: (left - bounds.left) * scaleX - borderLeft,
+          width: Math.max(0, right - left) * scaleX,
+          offset,
+          height: end > start ? Math.ceil(end) - offset : 0,
+        };
+      });
+
+      pairs.forEach(({ item, element }, index) => {
+        const position = positions[index];
+        // React won't rewrite unchanged props after an imperative update.
+        if (position) adjusted.current.add(element);
+        else if (!adjusted.current.delete(element)) return;
+
+        const { left, width, offset } = position ?? item;
+        element.style.left = `${left}px`;
+        element.style.width = `${width}px`;
+        element.style[edge] = `${offset}px`;
+        element.style.height = `${position?.height ?? gap}px`;
+      });
+
+      const tracking = positions.some(Boolean);
+      if (tracking && frame === undefined) {
+        frame = requestAnimationFrame(() => {
+          frame = undefined;
+          sync();
+        });
+      } else if (!tracking && frame !== undefined) {
+        cancelAnimationFrame(frame);
+        frame = undefined;
+      }
+    };
+
+    const onTransition = (event: TransitionEvent) => {
+      const node = event.target as HTMLDivElement;
+      const { propertyName } = event;
+      if (!notices.has(node) || event.pseudoElement || !properties.includes(propertyName)) return;
+
+      if (!node.getAnimations) {
+        if (event.type === 'transitionrun' || event.type === 'transitionstart') {
+          if (!fallback.has(node)) fallback.set(node, new Set());
+          fallback.get(node).add(propertyName);
+        } else {
+          fallback.get(node)?.delete(propertyName);
+        }
+      }
+      sync();
+    };
+
+    const events = ['transitionrun', 'transitionstart', 'transitionend', 'transitioncancel'];
+    events.forEach((type) => content.addEventListener(type, onTransition));
+    sync();
+    return () => {
+      if (frame !== undefined) cancelAnimationFrame(frame);
+      events.forEach((type) => content.removeEventListener(type, onTransition));
+    };
+  }, [edge, gap, gaps, nodesRef, totalHeight]);
 
   React.useEffect(() => {
     const listNode = contentRef.current;
@@ -261,7 +460,7 @@ const NotificationList: React.FC<NotificationListProps> = (props) => {
         height={totalHeight}
         topNoticeHeight={topNoticeHeight}
         topNoticeWidth={topNoticeWidth}
-        className={classNames?.listContent}
+        className={clsx(classNames?.listContent, gaps && `${listPrefixCls}-content-narrow`)}
         style={styles?.listContent}
         ref={contentRef}
         onMouseEnter={() => {
@@ -306,6 +505,7 @@ const NotificationList: React.FC<NotificationListProps> = (props) => {
                 stackInThreshold={stackInThreshold}
                 listHovering={listHovering}
                 stackEnabled={stackEnabled}
+                expanded={expanded}
                 pauseOnHover={pauseOnHover}
                 setNodeSize={setNodeSize}
                 onNoticeClose={onNoticeClose}
@@ -313,6 +513,20 @@ const NotificationList: React.FC<NotificationListProps> = (props) => {
             );
           }}
         </CSSMotionList>
+        {gaps?.map(({ key, ref, left, width, offset }) => (
+          <div
+            key={key}
+            ref={ref}
+            hidden
+            className={`${listPrefixCls}-gap`}
+            style={{
+              left,
+              width,
+              height: gap,
+              [edge]: offset,
+            }}
+          />
+        ))}
       </Content>
     </div>
   );
